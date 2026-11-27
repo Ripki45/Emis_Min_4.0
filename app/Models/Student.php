@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Storage;
 
 class Student extends Model
 {
@@ -91,6 +93,12 @@ class Student extends Model
         'keterangan_keluar',
     ];
 
+    protected $appends = [
+        'foto_url',
+        'emis_valid',
+        'emis_missing_fields',
+    ];
+
     protected function casts(): array
     {
         return [
@@ -105,6 +113,24 @@ class Student extends Model
         ];
     }
 
+    public function getFotoUrlAttribute(): ?string
+    {
+        return $this->foto ? Storage::url($this->foto) : null;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function getEmisMissingFieldsAttribute(): array
+    {
+        return $this->emisMissingFields();
+    }
+
+    public function getEmisValidAttribute(): bool
+    {
+        return $this->isEmisValid();
+    }
+
     public function rombelRef(): BelongsTo
     {
         return $this->belongsTo(Rombel::class, 'rombel_id');
@@ -116,8 +142,42 @@ class Student extends Model
     }
 
     /**
-     * Daftar atribut wajib EMIS 4.0 yang belum lengkap.
-     *
+     * @param  Builder<Student>  $query
+     */
+    public function scopeEmisValid(Builder $query): void
+    {
+        $query->whereNotNull('nama')->where('nama', '!=', '')
+            ->whereRaw('LENGTH(nisn) = 10')
+            ->whereRaw('LENGTH(nik) = 16')
+            ->whereNotNull('tempat_lahir')->where('tempat_lahir', '!=', '')
+            ->whereNotNull('tgl_lahir')
+            ->whereNotNull('ibu_nama')->where('ibu_nama', '!=', '')
+            ->where(function (Builder $q) {
+                $q->where(fn (Builder $s) => $s->whereNotNull('alamat_jalan')->where('alamat_jalan', '!=', ''))
+                    ->orWhere(fn (Builder $s) => $s->whereNotNull('desa')->where('desa', '!=', ''));
+            });
+    }
+
+    /**
+     * @param  Builder<Student>  $query
+     */
+    public function scopeEmisIncomplete(Builder $query): void
+    {
+        $query->where(function (Builder $q) {
+            $q->whereNull('nama')->orWhere('nama', '')
+                ->orWhereNull('nisn')->orWhereRaw('LENGTH(nisn) != 10')
+                ->orWhereNull('nik')->orWhereRaw('LENGTH(nik) != 16')
+                ->orWhereNull('tempat_lahir')->orWhere('tempat_lahir', '')
+                ->orWhereNull('tgl_lahir')
+                ->orWhereNull('ibu_nama')->orWhere('ibu_nama', '')
+                ->orWhere(function (Builder $addr) {
+                    $addr->where(fn (Builder $a) => $a->whereNull('alamat_jalan')->orWhere('alamat_jalan', ''))
+                        ->where(fn (Builder $b) => $b->whereNull('desa')->orWhere('desa', ''));
+                });
+        });
+    }
+
+    /**
      * @return array<int, string>
      */
     public function emisMissingFields(): array

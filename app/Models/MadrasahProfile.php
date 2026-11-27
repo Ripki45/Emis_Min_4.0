@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
 
 class MadrasahProfile extends Model
 {
@@ -24,9 +25,29 @@ class MadrasahProfile extends Model
         'logo_kanan',
     ];
 
-    public static function current(): self
+    protected $appends = [
+        'logo_kiri_url',
+        'logo_kanan_url',
+    ];
+
+    public function getLogoKiriUrlAttribute(): ?string
     {
-        return self::first() ?? new self([
+        return $this->logo_kiri ? Storage::url($this->logo_kiri) : null;
+    }
+
+    public function getLogoKananUrlAttribute(): ?string
+    {
+        return $this->logo_kanan ? Storage::url($this->logo_kanan) : null;
+    }
+
+    /**
+     * Data default MIN 1 Ciamis untuk inisialisasi & reset.
+     *
+     * @return array<string, mixed>
+     */
+    public static function defaultAttributes(): array
+    {
+        return [
             'nama_madrasah' => 'MADRASAH IBTIDAIYAH NEGERI 1 CIAMIS',
             'tahun_pelajaran' => '2026/2027 - Ganjil',
             'nsm' => '111132070001',
@@ -40,6 +61,13 @@ class MadrasahProfile extends Model
             'kepala_nip' => '197204151998031003',
             'operator_nama' => 'Operator EMIS MIN 1 Ciamis',
             'operator_hp' => '081234567890',
-        ]);
+            'logo_kiri' => null,
+            'logo_kanan' => null,
+        ];
+    }
+
+    public static function current(): self
+    {
+        return self::first() ?? self::create(self::defaultAttributes());
     }
 }
