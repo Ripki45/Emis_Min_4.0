@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
-import AppLogo from '@/components/AppLogo.vue';
-import NavMain from '@/components/NavMain.vue';
-import NavUser from '@/components/NavUser.vue';
+import { Link } from "@inertiajs/vue3";
+import AppLogo from "@/components/AppLogo.vue";
+import NavMain from "@/components/NavMain.vue";
+import NavUser from "@/components/NavUser.vue";
 import {
     Sidebar,
     SidebarContent,
@@ -11,10 +11,10 @@ import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
-} from '@/components/ui/sidebar';
-import { navGroups } from '@/lib/navigation';
+} from "@/components/ui/sidebar";
+import { navGroups } from "@/lib/navigation";
 
-const dashboardHref = '/dashboard';
+const dashboardHref = "/dashboard";
 </script>
 
 <template>
