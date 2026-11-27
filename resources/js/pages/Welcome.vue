@@ -4,45 +4,53 @@ import {
     ArrowLeftRight,
     ArrowRight,
     Building2,
+    ExternalLink,
     FileSpreadsheet,
     GraduationCap,
     Layers,
     LayoutDashboard,
     Printer,
+    Search,
     ShieldCheck,
     UserCheck,
     Users,
 } from '@lucide/vue';
 import { computed } from 'vue';
+import NisnLookupCard from '@/components/emis/NisnLookupCard.vue';
 import ThemeToggle from '@/components/ThemeToggle.vue';
 import { login } from '@/routes';
 import { dashboard as emisDashboard } from '@/routes/emis';
-import type { MadrasahProfileData } from '@/types/emis';
+import { cekNisn as cekNisnRoute } from '@/routes/emis/public';
+import type { MadrasahProfileData, PublicStudentSummary } from '@/types/emis';
+
+const props = defineProps<{
+    profile: MadrasahProfileData;
+    searchedNisn: string;
+    student: PublicStudentSummary | null;
+    errorMessage: string | null;
+}>();
 
 const page = usePage();
 const isAuthenticated = computed(() => Boolean(page.props.auth?.user));
-const madrasah = computed(
-    () => (page.props.madrasah as MadrasahProfileData | null) ?? null,
-);
 
 const namaMadrasah = computed(
     () =>
-        madrasah.value?.nama_madrasah ||
+        props.profile?.nama_madrasah ||
         'MADRASAH IBTIDAIYAH NEGERI 1 CIAMIS',
 );
 const kemenagKab = computed(
     () =>
-        madrasah.value?.kemenag_kab ||
+        props.profile?.kemenag_kab ||
         'KANTOR KEMENTERIAN AGAMA KABUPATEN CIAMIS',
 );
-const nsm = computed(() => madrasah.value?.nsm || '111132070001');
-const npsn = computed(() => madrasah.value?.npsn || '60708447');
+const nsm = computed(() => props.profile?.nsm || '111132070001');
+const npsn = computed(() => props.profile?.npsn || '60708447');
 const tahunPelajaran = computed(
-    () => madrasah.value?.tahun_pelajaran || '2026/2027 - Ganjil',
+    () => props.profile?.tahun_pelajaran || '2026/2027 - Ganjil',
 );
 const alamat = computed(
     () =>
-        madrasah.value?.alamat ||
+        props.profile?.alamat ||
         'Jl. Raya Panjalu - Kawali Dusun Sukamaju Desa Maparah Kec. Panjalu Kab. Ciamis',
 );
 
@@ -118,7 +126,10 @@ const modules = [
                         class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 p-1.5 shadow-sm ring-1 ring-emerald-600/20 dark:bg-emerald-950/60 dark:ring-emerald-400/25"
                     >
                         <img
-                            src="/images/logo-kemenag.png"
+                            :src="
+                                profile.logo_kiri_url ||
+                                '/images/logo-kemenag.png'
+                            "
                             alt="Logo Kementerian Agama RI"
                             class="size-full object-contain"
                         />
@@ -143,6 +154,14 @@ const modules = [
                 </div>
 
                 <div class="flex items-center gap-2.5">
+                    <a
+                        href="#cek-nisn"
+                        class="hidden h-9 items-center gap-1.5 rounded-lg border border-border/80 bg-card px-3 text-xs font-semibold text-foreground transition hover:bg-accent sm:inline-flex"
+                    >
+                        <Search class="size-3.5 text-emerald-600" />
+                        <span>Cek NISN</span>
+                    </a>
+
                     <ThemeToggle />
 
                     <Link
@@ -169,7 +188,7 @@ const modules = [
         <!-- Main Content -->
         <main class="relative z-10 flex-1">
             <!-- Hero Section -->
-            <section class="mx-auto max-w-6xl px-5 pt-12 pb-10 sm:px-8 sm:pt-16">
+            <section class="mx-auto max-w-6xl px-5 pt-10 pb-8 sm:px-8 sm:pt-14">
                 <div
                     class="grid items-center gap-8 rounded-3xl border border-border/80 bg-card/90 p-6 shadow-xl shadow-black/[0.03] sm:p-10 lg:grid-cols-12 dark:shadow-black/30"
                 >
@@ -198,29 +217,36 @@ const modules = [
                             >
                                 Portal terpadu untuk pengelolaan Data Induk Siswa
                                 MI, Rombongan Belajar, Mutasi, Data Guru (GTK),
-                                Nilai RDM semester 1–12, serta pencetakan
-                                dokumen resmi madrasah.
+                                Nilai RDM semester 1–12, serta layanan publik
+                                cek data siswa berbasis NISN tanpa login.
                             </p>
                         </div>
 
                         <div class="flex flex-wrap items-center gap-3 pt-1">
+                            <a
+                                href="#cek-nisn"
+                                class="inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-700 px-5 text-sm font-semibold text-white shadow-md shadow-emerald-900/15 transition hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                            >
+                                <Search class="size-4" />
+                                <span>Cek Data Siswa (NISN)</span>
+                            </a>
+
                             <Link
                                 :href="
                                     isAuthenticated
                                         ? emisDashboard()
                                         : login()
                                 "
-                                class="inline-flex h-11 items-center gap-2 rounded-xl bg-emerald-700 px-6 text-sm font-semibold text-white shadow-md shadow-emerald-900/15 transition hover:bg-emerald-800 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+                                class="inline-flex h-11 items-center gap-2 rounded-xl border border-border bg-background px-5 text-sm font-semibold text-foreground transition hover:bg-accent"
                             >
                                 <LayoutDashboard class="size-4" />
                                 <span>
                                     {{
                                         isAuthenticated
                                             ? 'Buka Dashboard EMIS'
-                                            : 'Masuk ke Aplikasi'
+                                            : 'Login Operator'
                                     }}
                                 </span>
-                                <ArrowRight class="size-4" />
                             </Link>
                         </div>
                     </div>
@@ -234,7 +260,10 @@ const modules = [
                                 class="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-white/95 p-2 shadow-md"
                             >
                                 <img
-                                    src="/images/logo-kemenag.png"
+                                    :src="
+                                        profile.logo_kiri_url ||
+                                        '/images/logo-kemenag.png'
+                                    "
                                     alt="Logo Kemenag"
                                     class="size-full object-contain"
                                 />
@@ -245,7 +274,9 @@ const modules = [
                                 >
                                     Identitas Lembaga
                                 </p>
-                                <h2 class="mt-0.5 text-base font-bold leading-snug">
+                                <h2
+                                    class="mt-0.5 text-base font-bold leading-snug"
+                                >
                                     {{ namaMadrasah }}
                                 </h2>
                             </div>
@@ -278,7 +309,9 @@ const modules = [
                                 <span class="block text-emerald-200/80">
                                     Tahun Pelajaran Aktif
                                 </span>
-                                <span class="mt-0.5 block font-semibold text-white">
+                                <span
+                                    class="mt-0.5 block font-semibold text-white"
+                                >
                                     {{ tahunPelajaran }}
                                 </span>
                             </div>
@@ -293,6 +326,54 @@ const modules = [
                             <span>{{ alamat }}</span>
                         </div>
                     </div>
+                </div>
+            </section>
+
+            <!-- Layanan Publik Cek NISN Tanpa Login -->
+            <section
+                id="cek-nisn"
+                class="mx-auto max-w-6xl scroll-mt-6 px-5 pb-10 sm:px-8"
+            >
+                <div
+                    class="overflow-hidden rounded-3xl border border-emerald-600/25 bg-card p-6 shadow-lg shadow-emerald-950/[0.04] sm:p-8"
+                >
+                    <div
+                        class="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-4"
+                    >
+                        <div class="flex items-center gap-3">
+                            <div
+                                class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            >
+                                <Search class="size-5" />
+                            </div>
+                            <div>
+                                <h2
+                                    class="text-lg font-bold tracking-tight sm:text-xl"
+                                >
+                                    Portal Cek Data Siswa (NISN)
+                                </h2>
+                                <p class="text-xs text-muted-foreground">
+                                    Akses publik tanpa login untuk cek biodata
+                                    siswa &amp; rekap nilai RDM
+                                </p>
+                            </div>
+                        </div>
+
+                        <Link
+                            :href="cekNisnRoute()"
+                            class="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground transition hover:bg-accent hover:text-foreground"
+                        >
+                            <span>Buka Mode Layar Penuh</span>
+                            <ExternalLink class="size-3.5" />
+                        </Link>
+                    </div>
+
+                    <NisnLookupCard
+                        :profile="profile"
+                        :searched-nisn="searchedNisn"
+                        :student="student"
+                        :error-message="errorMessage"
+                    />
                 </div>
             </section>
 

@@ -286,3 +286,32 @@ export type RekapGuruRow = {
 export type StudentWithRdmItem = StudentItem & {
     scores: RdmScoreMatrix;
 };
+export type PublicStudentSemesterAvg = {
+    semester: number;
+    kelas: number;
+    avg: number | null;
+};
+
+export type PublicStudentSummary = {
+    foto_url: string | null;
+    nama: string;
+    status_siswa: string;
+    nisn: string;
+    nis_lokal: string | null;
+    rombel: string | null;
+    jk: "L" | "P";
+    tempat_lahir: string | null;
+    tgl_lahir: string | null;
+    asal_sekolah: string | null;
+    tgl_masuk: string | null;
+    ayah_nama: string | null;
+    ibu_nama: string | null;
+    status_pip: string;
+    no_kip: string | null;
+    alamat_ringkas: string;
+    tgl_keluar: string | null;
+    no_seri_ijazah_madrasah: string | null;
+    sekolah_tujuan: string | null;
+    rdm_semesters: PublicStudentSemesterAvg[];
+    rdm_overall: number | null;
+};

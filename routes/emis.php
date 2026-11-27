@@ -11,7 +11,12 @@ use App\Http\Controllers\Emis\RekapController;
 use App\Http\Controllers\Emis\RombelController;
 use App\Http\Controllers\Emis\StudentController;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Emis\PublicPortalController;
 
+// Tahap 9: Portal Publik Cek Data Siswa via NISN (tanpa login)
+Route::get('/cek-nisn', [PublicPortalController::class, 'index'])
+    ->middleware('throttle:30,1')
+    ->name('emis.public.cek-nisn');
 Route::middleware(['auth'])
     ->prefix('emis')
     ->name('emis.')
@@ -68,3 +73,4 @@ Route::middleware(['auth'])
         Route::post('/ekspor/restore-json', [EksporController::class, 'restoreJson'])->name('ekspor.restore-json');
         Route::post('/ekspor/clear-data', [EksporController::class, 'clearData'])->name('ekspor.clear-data');
     });
+    
