@@ -202,3 +202,87 @@ export type MutasiStudentItem = {
     sekolah_tujuan: string | null;
     keterangan_keluar: string | null;
 };
+export type RdmScoreMatrix = Record<string, Record<number, number>>;
+
+export type RdmStudentItem = {
+    id: number;
+    nama: string;
+    nisn: string;
+    rombel: string | null;
+    status_siswa: string;
+    scores: RdmScoreMatrix;
+};
+export type DashboardMetrics = {
+    total_students: number;
+    aktif: number;
+    l: number;
+    p: number;
+    pip: number;
+    pip_pct: number;
+    santri: number;
+    keluar: number;
+    valid_count: number;
+    valid_pct: number;
+    guru_aktif: number;
+};
+
+export type RombelDistributionItem = {
+    kode: string;
+    count: number;
+    l: number;
+    p: number;
+};
+
+export type StatusCompositionItem = {
+    label: string;
+    count: number;
+    color: string;
+};
+
+export type IncompleteStudentItem = {
+    id: number;
+    nama: string;
+    nisn: string | null;
+    nik: string | null;
+    status_siswa: string;
+    rombel: string | null;
+    missing: string[];
+};
+
+export type RekapRombelRow = {
+    tingkat: string;
+    kode: string;
+    l: number;
+    p: number;
+    total: number;
+    santri: number;
+    pip: number;
+    pkh: number;
+};
+
+export type RekapUsiaRow = {
+    label: string;
+    kelas: Record<string, { l: number; p: number }>;
+    total_l: number;
+    total_p: number;
+    jumlah: number;
+    persen: number;
+};
+
+export type RekapMiniItem = {
+    label: string;
+    count: number;
+};
+
+export type RekapGuruRow = {
+    status: string;
+    l: number;
+    p: number;
+    jumlah: number;
+    sudah_sertifikasi: number;
+    belum_sertifikasi: number;
+    persen_sertifikasi: number;
+};
+export type StudentWithRdmItem = StudentItem & {
+    scores: RdmScoreMatrix;
+};

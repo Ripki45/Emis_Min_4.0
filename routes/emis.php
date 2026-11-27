@@ -1,8 +1,13 @@
 <?php
 
+use App\Http\Controllers\Emis\CetakMassalController;
+use App\Http\Controllers\Emis\DashboardController;
+use App\Http\Controllers\Emis\EksporController;
 use App\Http\Controllers\Emis\GuruController;
 use App\Http\Controllers\Emis\MadrasahProfileController;
 use App\Http\Controllers\Emis\MutasiController;
+use App\Http\Controllers\Emis\RdmController;
+use App\Http\Controllers\Emis\RekapController;
 use App\Http\Controllers\Emis\RombelController;
 use App\Http\Controllers\Emis\StudentController;
 use Illuminate\Support\Facades\Route;
@@ -11,6 +16,10 @@ Route::middleware(['auth', 'verified'])
     ->prefix('emis')
     ->name('emis.')
     ->group(function () {
+        // Tahap 7: Dashboard Statistik & Rekapitulasi Usia MI
+        Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+        Route::get('/rekap', [RekapController::class, 'index'])->name('rekap.index');
+
         // Tahap 1: Profil Madrasah & Kop Surat
         Route::get('/profil', [MadrasahProfileController::class, 'edit'])->name('profil.edit');
         Route::post('/profil', [MadrasahProfileController::class, 'update'])->name('profil.update');
@@ -43,4 +52,19 @@ Route::middleware(['auth', 'verified'])
         // Tahap 5: Mutasi Masuk & Keluar
         Route::get('/mutasi', [MutasiController::class, 'index'])->name('mutasi.index');
         Route::post('/mutasi/keluar', [MutasiController::class, 'storeKeluar'])->name('mutasi.keluar');
+
+        // Tahap 6: Nilai RDM MI (Smt 1-12)
+        Route::get('/rdm', [RdmController::class, 'index'])->name('rdm.index');
+        Route::put('/rdm/{student}', [RdmController::class, 'update'])->name('rdm.update');
+        Route::post('/rdm/import', [RdmController::class, 'import'])->name('rdm.import');
+
+        // Tahap 8: Menu Cetak Massal & Ekspor/Impor/Backup
+        Route::get('/cetak-massal', [CetakMassalController::class, 'index'])->name('cetak-massal.index');
+
+        Route::get('/ekspor', [EksporController::class, 'index'])->name('ekspor.index');
+        Route::get('/ekspor/students-json', [EksporController::class, 'exportStudentsJson'])->name('ekspor.students-json');
+        Route::post('/ekspor/import-students', [EksporController::class, 'importStudents'])->name('ekspor.import-students');
+        Route::get('/ekspor/backup-json', [EksporController::class, 'backupJson'])->name('ekspor.backup-json');
+        Route::post('/ekspor/restore-json', [EksporController::class, 'restoreJson'])->name('ekspor.restore-json');
+        Route::post('/ekspor/clear-data', [EksporController::class, 'clearData'])->name('ekspor.clear-data');
     });
