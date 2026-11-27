@@ -1,16 +1,12 @@
 import {
     ArrowLeftRight,
     Building2,
-    ChartNoAxesCombined,
     FileSpreadsheet,
     GraduationCap,
     Layers,
     LayoutDashboard,
-    LayoutGrid,
-    Package,
     Printer,
     Settings,
-    ShoppingBag,
     TableProperties,
     UserCheck,
     Users,
@@ -80,42 +76,6 @@ export const navGroups: NavGroup[] = [
                 title: "Profil Madrasah",
                 href: "/emis/profil",
                 icon: Building2,
-            },
-        ],
-    },
-    {
-        label: "Overview",
-        items: [
-            {
-                title: "Dashboard",
-                href: "/dashboard",
-                icon: LayoutGrid,
-            },
-            {
-                title: "Analytics",
-                href: "/analytics",
-                icon: ChartNoAxesCombined,
-                badge: "New",
-            },
-        ],
-    },
-    {
-        label: "Store",
-        items: [
-            {
-                title: "Orders",
-                href: "/orders",
-                icon: ShoppingBag,
-            },
-            {
-                title: "Products",
-                href: "/products",
-                icon: Package,
-            },
-            {
-                title: "Customers",
-                href: "/customers",
-                icon: Users,
             },
         ],
     },

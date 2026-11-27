@@ -67,6 +67,18 @@ test('security page renders without two factor when feature is disabled', functi
         );
 });
 
+test('password page is displayed without requiring extra confirmation screen', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->get(route('user-password.edit'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('settings/Password')
+            ->has('passwordRules'),
+        );
+});
+
 test('password can be updated', function () {
     $user = User::factory()->create();
 

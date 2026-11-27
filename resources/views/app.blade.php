@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="theme-color" content="#f5f6fa" media="(prefers-color-scheme: light)">
         <meta name="theme-color" content="#181d29" media="(prefers-color-scheme: dark)">
-        <meta name="description" content="Modern, eye-friendly admin dashboard template built with Laravel, Inertia and Vue.">
+        <meta name="description" content="Sistem Informasi Manajemen Data Induk Siswa & GTK EMIS 4.0 - MIN 1 Ciamis (Kementerian Agama RI).">
 
         {{-- Inline script to detect system dark mode preference and apply it immediately --}}
         <script>
@@ -33,15 +33,16 @@
             }
         </style>
 
-        <link rel="icon" href="/favicon.ico" sizes="any">
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+        <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+        <link rel="icon" href="/images/logo-kemenag.png?v=2" type="image/png" sizes="256x256">
+        <link rel="icon" href="/favicon.ico?v=2" sizes="any">
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 
         @fonts
 
         @vite(['resources/css/app.css', 'resources/js/app.ts', "resources/js/pages/{$page['component']}.vue"])
         <x-inertia::head>
-            <title>{{ config('app.name', 'Laravel') }}</title>
+            <title>{{ config('app.name', 'EMIS 4.0 MIN 1 Ciamis') }}</title>
         </x-inertia::head>
     </head>
     <body class="font-sans antialiased">

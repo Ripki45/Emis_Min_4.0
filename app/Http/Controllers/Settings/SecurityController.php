@@ -14,6 +14,16 @@ use Laravel\Fortify\Features;
 class SecurityController extends Controller
 {
     /**
+     * Show the user's password settings page.
+     */
+    public function editPassword(): Response
+    {
+        return Inertia::render('settings/Password', [
+            'passwordRules' => Password::defaults()->toPasswordRulesString(),
+        ]);
+    }
+
+    /**
      * Show the user's security settings page.
      */
     public function edit(TwoFactorAuthenticationRequest $request): Response

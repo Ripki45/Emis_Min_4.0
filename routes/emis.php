@@ -12,7 +12,7 @@ use App\Http\Controllers\Emis\RombelController;
 use App\Http\Controllers\Emis\StudentController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth', 'verified'])
+Route::middleware(['auth'])
     ->prefix('emis')
     ->name('emis.')
     ->group(function () {

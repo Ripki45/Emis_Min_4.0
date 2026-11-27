@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/sidebar";
 import { navGroups } from "@/lib/navigation";
 
-const dashboardHref = "/dashboard";
+const dashboardHref = "/emis/dashboard";
 </script>
 
 <template>
