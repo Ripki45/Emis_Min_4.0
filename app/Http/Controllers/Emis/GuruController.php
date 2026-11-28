@@ -8,8 +8,10 @@ use App\Models\Guru;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 class GuruController extends Controller
 {
@@ -54,7 +56,6 @@ class GuruController extends Controller
             ->paginate(15)
             ->withQueryString();
 
-        // Hitung statistik & rekapitulasi dari GTK Aktif
         $aktif = Guru::where('status_aktif', 'Aktif')->get();
         $lCount = $aktif->where('jk', 'L')->count();
         $pCount = $aktif->where('jk', 'P')->count();
@@ -160,79 +161,179 @@ class GuruController extends Controller
     {
         $validated = $request->validate([
             'rows' => ['required', 'array', 'min:1'],
-            'rows.*.NAMA_LENGKAP' => ['nullable', 'string'],
-            'rows.*.NIK' => ['nullable'],
         ]);
 
         $imported = 0;
         $skipped = 0;
+        $firstSkipReason = null;
 
-        foreach ($validated['rows'] as $row) {
-            $nama = strtoupper(trim((string) ($row['NAMA_LENGKAP'] ?? '')));
-            $nik = preg_replace('/\D/', '', (string) ($row['NIK'] ?? ''));
-
-            if ($nama === '' || strlen($nik) !== 16) {
+        foreach ($validated['rows'] as $idx => $rawRow) {
+            if (! is_array($rawRow)) {
                 $skipped++;
                 continue;
             }
 
-            $jkRaw = strtoupper(trim((string) ($row['JENIS_KELAMIN'] ?? 'L')));
+            $row = $this->normalizeRowKeys($rawRow);
 
-            Guru::updateOrCreate(
-                ['nik' => $nik],
-                [
-                    'gelar_depan' => trim((string) ($row['GELAR_DEPAN'] ?? '')) ?: null,
-                    'nama' => $nama,
-                    'gelar_belakang' => trim((string) ($row['GELAR_BELAKANG'] ?? '')) ?: null,
-                    'no_kk' => trim((string) ($row['NO_KK'] ?? '')) ?: null,
-                    'jk' => str_starts_with($jkRaw, 'P') ? 'P' : 'L',
-                    'agama' => trim((string) ($row['AGAMA'] ?? 'Islam')) ?: 'Islam',
-                    'tempat_lahir' => trim((string) ($row['TEMPAT_LAHIR'] ?? '')) ?: null,
-                    'tgl_lahir' => $this->normalizeDate($row['TANGGAL_LAHIR'] ?? null),
-                    'nama_ibu' => trim((string) ($row['NAMA_IBU_KANDUNG'] ?? '')) ?: null,
-                    'status_nikah' => trim((string) ($row['STATUS_PERKAWINAN'] ?? 'Kawin')) ?: 'Kawin',
-                    'hp' => trim((string) ($row['NO_HP'] ?? '')) ?: null,
-                    'email' => trim((string) ($row['EMAIL'] ?? '')) ?: null,
-                    'alamat' => trim((string) ($row['ALAMAT'] ?? '')) ?: null,
-                    'pegid' => trim((string) ($row['PEGID'] ?? '')) ?: null,
-                    'npk' => trim((string) ($row['NPK'] ?? '')) ?: null,
-                    'nuptk' => trim((string) ($row['NUPTK'] ?? '')) ?: null,
-                    'nip' => trim((string) ($row['NIP'] ?? '')) ?: null,
-                    'status_pegawai' => trim((string) ($row['STATUS_PEGAWAI'] ?? 'GTT / Honorer')) ?: 'GTT / Honorer',
-                    'jenis_ptk' => trim((string) ($row['JENIS_PTK'] ?? 'Guru Kelas MI')) ?: 'Guru Kelas MI',
-                    'golongan' => trim((string) ($row['GOLONGAN'] ?? '-')) ?: '-',
-                    'tmt_awal' => $this->normalizeDate($row['TMT_AWAL'] ?? null),
-                    'tmt_madrasah' => $this->normalizeDate($row['TMT_MADRASAH'] ?? null),
-                    'inpassing' => trim((string) ($row['INPASSING'] ?? 'Belum')) ?: 'Belum',
-                    'status_aktif' => trim((string) ($row['STATUS_AKTIF'] ?? 'Aktif')) ?: 'Aktif',
-                    'no_sk' => trim((string) ($row['NO_SK'] ?? '')) ?: null,
-                    'pendidikan' => trim((string) ($row['PENDIDIKAN_TERAKHIR'] ?? 'D4/S1')) ?: 'D4/S1',
-                    'prodi' => trim((string) ($row['PROGRAM_STUDI'] ?? '')) ?: null,
-                    'kampus' => trim((string) ($row['PERGURUAN_TINGGI'] ?? '')) ?: null,
-                    'tahun_lulus' => trim((string) ($row['TAHUN_LULUS'] ?? '')) ?: null,
-                    'status_sertifikasi' => trim((string) ($row['STATUS_SERTIFIKASI'] ?? 'Belum Sertifikasi')) ?: 'Belum Sertifikasi',
-                    'nrg' => trim((string) ($row['NRG'] ?? '')) ?: null,
-                    'no_serdik' => trim((string) ($row['NO_SERTIFIKAT_PENDIDIK'] ?? '')) ?: null,
-                    'mapel_sertifikasi' => trim((string) ($row['BIDANG_STUDI_SERTIFIKASI'] ?? '')) ?: null,
-                    'tahun_sertifikasi' => trim((string) ($row['TAHUN_SERTIFIKASI'] ?? '')) ?: null,
-                    'satminkal' => trim((string) ($row['SATMINKAL'] ?? 'Satminkal (Induk)')) ?: 'Satminkal (Induk)',
-                    'mapel_utama' => trim((string) ($row['MAPEL_UTAMA'] ?? '')) ?: null,
-                    'jtm' => (int) ($row['JTM_PER_MINGGU'] ?? 0),
-                    'tugas_tambahan' => trim((string) ($row['TUGAS_TAMBAHAN'] ?? 'Tidak Ada')) ?: 'Tidak Ada',
-                    'rekening' => trim((string) ($row['REKENING_TPG'] ?? '')) ?: null,
-                    'npwp' => trim((string) ($row['NPWP'] ?? '')) ?: null,
-                ]
-            );
+            $rawNama = $this->pickValue($row, ['NAMA_LENGKAP', 'NAMA', 'NAMA_GURU', 'NAMA_GTK']);
+            $rawNik = $this->pickValue($row, ['NIK', 'NIK_GURU', 'NIK_GTK']);
 
-            $imported++;
+            $nama = mb_substr(strtoupper(trim((string) ($rawNama ?? ''))), 0, 255);
+            $nik = $this->extractDigits($rawNik);
+
+            if ($nama === '' || strlen($nik) !== 16) {
+                $skipped++;
+                if ($firstSkipReason === null) {
+                    $headersFound = implode(', ', array_slice(array_keys($row), 0, 8));
+                    $firstSkipReason = sprintf(
+                        'Baris %d dilewati: Nama="%s", NIK="%s" (%d digit). Header terbaca: [%s]',
+                        $idx + 1,
+                        $nama,
+                        (string) ($rawNik ?? ''),
+                        strlen($nik),
+                        $headersFound
+                    );
+                }
+                continue;
+            }
+
+            $jkRaw = strtoupper(trim((string) ($this->pickValue($row, ['JENIS_KELAMIN', 'JK', 'L_P']) ?? 'L')));
+
+            try {
+                Guru::updateOrCreate(
+                    ['nik' => $nik],
+                    [
+                        'gelar_depan' => $this->nullableStr($this->pickValue($row, ['GELAR_DEPAN']), 30),
+                        'nama' => $nama,
+                        'gelar_belakang' => $this->nullableStr($this->pickValue($row, ['GELAR_BELAKANG']), 50),
+                        'no_kk' => $this->nullableDigits($this->pickValue($row, ['NO_KK', 'KK']), 16),
+                        'jk' => str_starts_with($jkRaw, 'P') ? 'P' : 'L',
+                        'agama' => $this->defaultStr($this->pickValue($row, ['AGAMA']), 'Islam', 30),
+                        'tempat_lahir' => $this->nullableStr($this->pickValue($row, ['TEMPAT_LAHIR']), 100),
+                        'tgl_lahir' => $this->normalizeDate($this->pickValue($row, ['TANGGAL_LAHIR', 'TGL_LAHIR'])),
+                        'nama_ibu' => $this->nullableStr($this->pickValue($row, ['NAMA_IBU_KANDUNG', 'NAMA_IBU']), 255),
+                        'status_nikah' => $this->defaultStr($this->pickValue($row, ['STATUS_PERKAWINAN', 'STATUS_NIKAH']), 'Kawin', 30),
+                        'hp' => $this->nullableStr($this->pickValue($row, ['NO_HP', 'HP', 'NO_HP_WA']), 30),
+                        'email' => $this->nullableStr($this->pickValue($row, ['EMAIL']), 255),
+                        'alamat' => $this->nullableStr($this->pickValue($row, ['ALAMAT', 'ALAMAT_LENGKAP']), 1000),
+                        'pegid' => $this->nullableStr($this->pickValue($row, ['PEGID', 'PEG_ID']), 30),
+                        'npk' => $this->nullableStr($this->pickValue($row, ['NPK']), 30),
+                        'nuptk' => $this->nullableDigits($this->pickValue($row, ['NUPTK']), 20),
+                        'nip' => $this->nullableDigits($this->pickValue($row, ['NIP']), 25),
+                        'status_pegawai' => $this->defaultStr($this->pickValue($row, ['STATUS_PEGAWAI', 'STATUS_KEPEGAWAIAN']), 'GTT / Honorer', 50),
+                        'jenis_ptk' => $this->defaultStr($this->pickValue($row, ['JENIS_PTK', 'JABATAN']), 'Guru Kelas MI', 60),
+                        'golongan' => $this->defaultStr($this->pickValue($row, ['GOLONGAN', 'PANGKAT_GOLONGAN']), '-', 30),
+                        'tmt_awal' => $this->normalizeDate($this->pickValue($row, ['TMT_AWAL'])),
+                        'tmt_madrasah' => $this->normalizeDate($this->pickValue($row, ['TMT_MADRASAH'])),
+                        'inpassing' => $this->defaultStr($this->pickValue($row, ['INPASSING']), 'Belum', 20),
+                        'status_aktif' => $this->defaultStr($this->pickValue($row, ['STATUS_AKTIF', 'STATUS']), 'Aktif', 30),
+                        'no_sk' => $this->nullableStr($this->pickValue($row, ['NO_SK']), 255),
+                        'pendidikan' => $this->defaultStr($this->pickValue($row, ['PENDIDIKAN_TERAKHIR', 'PENDIDIKAN']), 'D4/S1', 30),
+                        'prodi' => $this->nullableStr($this->pickValue($row, ['PROGRAM_STUDI', 'PRODI']), 255),
+                        'kampus' => $this->nullableStr($this->pickValue($row, ['PERGURUAN_TINGGI', 'KAMPUS']), 255),
+                        'tahun_lulus' => $this->nullableDigits($this->pickValue($row, ['TAHUN_LULUS']), 4),
+                        'status_sertifikasi' => $this->defaultStr($this->pickValue($row, ['STATUS_SERTIFIKASI']), 'Belum Sertifikasi', 30),
+                        'nrg' => $this->nullableStr($this->pickValue($row, ['NRG']), 30),
+                        'no_serdik' => $this->nullableStr($this->pickValue($row, ['NO_SERTIFIKAT_PENDIDIK', 'NO_SERDIK']), 50),
+                        'mapel_sertifikasi' => $this->nullableStr($this->pickValue($row, ['BIDANG_STUDI_SERTIFIKASI', 'MAPEL_SERTIFIKASI']), 255),
+                        'tahun_sertifikasi' => $this->nullableDigits($this->pickValue($row, ['TAHUN_SERTIFIKASI']), 4),
+                        'satminkal' => $this->defaultStr($this->pickValue($row, ['SATMINKAL']), 'Satminkal (Induk)', 40),
+                        'mapel_utama' => $this->nullableStr($this->pickValue($row, ['MAPEL_UTAMA']), 255),
+                        'jtm' => min(100, max(0, (int) ($this->pickValue($row, ['JTM_PER_MINGGU', 'JTM']) ?? 0))),
+                        'tugas_tambahan' => $this->defaultStr($this->pickValue($row, ['TUGAS_TAMBAHAN']), 'Tidak Ada', 255),
+                        'rekening' => $this->nullableStr($this->pickValue($row, ['REKENING_TPG', 'REKENING']), 255),
+                        'npwp' => $this->nullableStr($this->pickValue($row, ['NPWP']), 40),
+                    ]
+                );
+                $imported++;
+            } catch (Throwable $e) {
+                $skipped++;
+                Log::warning('Import GTK gagal pada baris ' . ($idx + 1) . ': ' . $e->getMessage());
+                if ($firstSkipReason === null) {
+                    $firstSkipReason = 'Baris ' . ($idx + 1) . ' gagal disimpan: ' . $e->getMessage();
+                }
+            }
+        }
+
+        if ($imported === 0) {
+            Log::warning('Import GTK menghasilkan 0 data. Detail: ' . ($firstSkipReason ?? 'Tidak diketahui'));
+
+            return back()->withErrors([
+                'import' => '0 data GTK berhasil diimpor. ' . ($firstSkipReason ?? 'Periksa format kolom Nama dan NIK (16 digit).'),
+            ]);
         }
 
         $msg = "Berhasil mengimpor {$imported} data GTK.";
         if ($skipped > 0) {
-            $msg .= " ({$skipped} baris dilewati karena Nama kosong atau NIK tidak 16 digit).";
+            $msg .= " ({$skipped} baris dilewati. Contoh: {$firstSkipReason})";
         }
 
         return back()->with('success', $msg);
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    private function normalizeRowKeys(array $row): array
+    {
+        $normalized = [];
+        foreach ($row as $key => $value) {
+            $clean = strtoupper(trim((string) $key));
+            $clean = preg_replace('/[\s\-\/]+/', '_', $clean) ?? $clean;
+            $normalized[$clean] = $value;
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @param  array<int, string>  $keys
+     */
+    private function pickValue(array $row, array $keys): mixed
+    {
+        foreach ($keys as $key) {
+            if (array_key_exists($key, $row) && trim((string) $row[$key]) !== '') {
+                return $row[$key];
+            }
+        }
+
+        return null;
+    }
+
+    private function extractDigits(mixed $value): string
+    {
+        $str = trim((string) $value);
+        if ($str === '') {
+            return '';
+        }
+        if (is_numeric($str) && stripos($str, 'e') !== false) {
+            $str = number_format((float) $str, 0, '', '');
+        }
+
+        return preg_replace('/\D/', '', $str) ?? '';
+    }
+
+    private function nullableStr(mixed $value, int $maxLength = 255): ?string
+    {
+        $str = trim((string) $value);
+
+        return $str === '' ? null : mb_substr($str, 0, $maxLength);
+    }
+
+    private function nullableDigits(mixed $value, int $maxLength): ?string
+    {
+        $digits = $this->extractDigits($value);
+
+        return $digits === '' ? null : substr($digits, 0, $maxLength);
+    }
+
+    private function defaultStr(mixed $value, string $default, int $maxLength = 255): string
+    {
+        $str = trim((string) $value);
+
+        return $str === '' ? $default : mb_substr($str, 0, $maxLength);
     }
 
     private function normalizeDate(mixed $value): ?string
@@ -240,6 +341,9 @@ class GuruController extends Controller
         $str = trim((string) $value);
         if ($str === '') {
             return null;
+        }
+        if (is_numeric($str) && (float) $str > 15000 && (float) $str < 80000) {
+            return gmdate('Y-m-d', ((int) $str - 25569) * 86400);
         }
         $ts = strtotime($str);
 

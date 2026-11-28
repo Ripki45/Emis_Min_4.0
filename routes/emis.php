@@ -17,7 +17,7 @@ use App\Http\Controllers\Emis\PublicPortalController;
 Route::get('/cek-nisn', [PublicPortalController::class, 'index'])
     ->middleware('throttle:30,1')
     ->name('emis.public.cek-nisn');
-Route::middleware(['auth'])
+Route::middleware(['auth', 'verified', 'role:superadmin'])
     ->prefix('emis')
     ->name('emis.')
     ->group(function () {

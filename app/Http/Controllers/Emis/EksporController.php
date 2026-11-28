@@ -70,131 +70,132 @@ class EksporController extends Controller
         $imported = 0;
         $skipped = 0;
 
-        DB::transaction(function () use ($validated, $rombelsByKode, &$imported, &$skipped) {
-            foreach ($validated['rows'] as $r) {
-                if (! is_array($r)) {
-                    $skipped++;
-                    continue;
-                }
+        foreach ($validated['rows'] as $r) {
+            if (! is_array($r)) {
+                $skipped++;
+                continue;
+            }
 
-                $nama = strtoupper(trim((string) ($r['NAMA_LENGKAP'] ?? '')));
-                $nisn = preg_replace('/\D/', '', (string) ($r['NISN'] ?? ''));
-                $nik = preg_replace('/\D/', '', (string) ($r['NIK'] ?? ''));
+            $nama = mb_substr(strtoupper(trim((string) ($r['NAMA_LENGKAP'] ?? ''))), 0, 255);
+            $nisn = preg_replace('/\D/', '', (string) ($r['NISN'] ?? '')) ?? '';
+            $nik = preg_replace('/\D/', '', (string) ($r['NIK'] ?? '')) ?? '';
 
-                if ($nama === '' || strlen($nisn) !== 10 || strlen($nik) !== 16) {
-                    $skipped++;
-                    continue;
-                }
+            if ($nama === '' || strlen($nisn) !== 10 || strlen($nik) !== 16) {
+                $skipped++;
+                continue;
+            }
 
-                // Cek kecocokan data lama dan hindari konflik unique NIK milik siswa lain
-                $existing = Student::where('nisn', $nisn)->first();
-                $nikOwner = Student::where('nik', $nik)->first();
-                if ($nikOwner && (! $existing || $nikOwner->id !== $existing->id)) {
-                    $skipped++;
-                    continue;
-                }
+            // Cek kecocokan data lama dan hindari konflik unique NIK milik siswa lain
+            $existing = Student::where('nisn', $nisn)->first();
+            $nikOwner = Student::where('nik', $nik)->first();
+            if ($nikOwner && (! $existing || $nikOwner->id !== $existing->id)) {
+                $skipped++;
+                continue;
+            }
 
-                $rawTingkat = trim((string) ($r['TINGKAT_KELAS'] ?? '1'));
-                $tingkat = in_array($rawTingkat, ['1', '2', '3', '4', '5', '6'], true) ? $rawTingkat : '1';
-                $rombelKode = strtoupper(trim((string) ($r['NAMA_ROMBEL'] ?? "{$tingkat}-A"))) ?: "{$tingkat}-A";
-                $rombelRef = $rombelsByKode->get($rombelKode);
-                $jkRaw = strtoupper(trim((string) ($r['JENIS_KELAMIN'] ?? 'L')));
+            $rawTingkat = trim((string) ($r['TINGKAT_KELAS'] ?? '1'));
+            $tingkat = in_array($rawTingkat, ['1', '2', '3', '4', '5', '6'], true) ? $rawTingkat : '1';
+            $rombelKode = mb_substr(strtoupper(trim((string) ($r['NAMA_ROMBEL'] ?? "{$tingkat}-A"))) ?: "{$tingkat}-A", 0, 20);
+            $rombelRef = $rombelsByKode->get($rombelKode);
+            $jkRaw = strtoupper(trim((string) ($r['JENIS_KELAMIN'] ?? 'L')));
 
-                $payload = [
-                    'nis_lokal' => $this->nullableStr($r['NIS_LOKAL'] ?? null),
-                    'nisn' => $nisn,
-                    'nik' => $nik,
-                    'no_kk' => $this->nullableStr($r['NO_KK'] ?? null),
-                    'nama' => $nama,
-                    'tempat_lahir' => $this->nullableStr($r['TEMPAT_LAHIR'] ?? null),
-                    'tgl_lahir' => $this->normalizeDate($r['TANGGAL_LAHIR'] ?? null),
-                    'jk' => str_starts_with($jkRaw, 'P') ? 'P' : 'L',
-                    'agama' => $this->defaultStr($r['AGAMA'] ?? null, 'Islam'),
-                    'kewarganegaraan' => $this->defaultStr($r['KEWARGANEGARAAN'] ?? null, 'WNI'),
-                    'anak_ke' => max(1, (int) ($r['ANAK_KE'] ?? 1)),
-                    'jml_saudara' => max(0, (int) ($r['JML_SAUDARA'] ?? 0)),
-                    'hp_siswa' => $this->nullableStr($r['NO_HP'] ?? null),
-                    'hobi' => $this->nullableStr($r['HOBI'] ?? null),
-                    'cita_cita' => $this->nullableStr($r['CITA_CITA'] ?? null),
-                    'rombel_id' => $rombelRef?->id,
-                    'tingkat' => $tingkat,
-                    'rombel' => $rombelKode,
-                    'rombel_masuk' => $existing?->rombel_masuk ?? $rombelKode,
-                    'status_siswa' => $this->defaultStr($r['STATUS_SISWA'] ?? null, 'Aktif'),
-                    'tgl_masuk' => $this->normalizeDate($r['TGL_MASUK'] ?? null),
-                    'jenis_pendaftaran' => $this->defaultStr($r['JENIS_PENDAFTARAN'] ?? null, 'Siswa Baru'),
-                    'asal_sekolah' => $this->nullableStr($r['ASAL_SEKOLAH'] ?? null),
-                    'npsn_asal' => $this->nullableStr($r['NPSN_ASAL'] ?? null),
-                    'no_ijazah_asal' => $this->nullableStr($r['NO_SERI_IJAZAH_ASAL'] ?? null),
-                    'no_un_sebelumnya' => $this->nullableStr($r['NO_UN_SEBELUMNYA'] ?? null),
-                    'tempat_tinggal' => $this->defaultStr($r['JENIS_TEMPAT_TINGGAL'] ?? null, 'Bersama Orang Tua'),
-                    'nsp_pesantren' => $this->nullableStr($r['NSP_PESANTREN'] ?? null),
-                    'nama_pondok' => $this->nullableStr($r['NAMA_PESANTREN'] ?? null),
-                    'alamat_jalan' => $this->nullableStr($r['ALAMAT_JALAN'] ?? null),
-                    'rt' => $this->nullableStr($r['RT'] ?? null),
-                    'rw' => $this->nullableStr($r['RW'] ?? null),
-                    'desa' => $this->nullableStr($r['KELURAHAN_DESA'] ?? null),
-                    'kecamatan' => $this->nullableStr($r['KECAMATAN'] ?? null),
-                    'kabupaten' => $this->nullableStr($r['KABUPATEN_KOTA'] ?? null),
-                    'provinsi' => $this->nullableStr($r['PROVINSI'] ?? null),
-                    'kode_pos' => $this->nullableStr($r['KODE_POS'] ?? null),
-                    'jarak' => $this->nullableStr($r['JARAK_KE_MADRASAH'] ?? null),
-                    'transportasi' => $this->nullableStr($r['TRANSPORTASI'] ?? null),
-                    'waktu_tempuh' => $this->nullableStr($r['WAKTU_TEMPUH'] ?? null),
-                    'ayah_nama' => $this->nullableStr($r['NAMA_AYAH'] ?? null),
-                    'ayah_status' => $this->defaultStr($r['STATUS_AYAH'] ?? null, 'Masih Hidup'),
-                    'ayah_nik' => $this->nullableStr($r['NIK_AYAH'] ?? null),
-                    'ayah_ttl' => $this->nullableStr($r['TTL_AYAH'] ?? null),
-                    'ayah_pendidikan' => $this->nullableStr($r['PENDIDIKAN_AYAH'] ?? null),
-                    'ayah_pekerjaan' => $this->nullableStr($r['PEKERJAAN_AYAH'] ?? null),
-                    'ayah_penghasilan' => $this->nullableStr($r['PENGHASILAN_AYAH'] ?? null),
-                    'ibu_nama' => $this->nullableStr($r['NAMA_IBU'] ?? null),
-                    'ibu_status' => $this->defaultStr($r['STATUS_IBU'] ?? null, 'Masih Hidup'),
-                    'ibu_nik' => $this->nullableStr($r['NIK_IBU'] ?? null),
-                    'ibu_ttl' => $this->nullableStr($r['TTL_IBU'] ?? null),
-                    'ibu_pendidikan' => $this->nullableStr($r['PENDIDIKAN_IBU'] ?? null),
-                    'ibu_pekerjaan' => $this->nullableStr($r['PEKERJAAN_IBU'] ?? null),
-                    'ibu_penghasilan' => $this->nullableStr($r['PENGHASILAN_IBU'] ?? null),
-                    'ortu_hp' => $this->nullableStr($r['ORTU_HP'] ?? null),
-                    'wali_nama' => $this->nullableStr($r['NAMA_WALI'] ?? null),
-                    'wali_nik' => $this->nullableStr($r['NIK_WALI'] ?? null),
-                    'wali_pekerjaan' => $this->nullableStr($r['PEKERJAAN_WALI'] ?? null),
-                    'wali_penghasilan' => $this->nullableStr($r['PENGHASILAN_WALI'] ?? null),
-                    'wali_hubungan' => $this->nullableStr($r['HUBUNGAN_WALI'] ?? null),
-                    'wali_hp' => $this->nullableStr($r['WALI_HP'] ?? null),
-                    'status_pip' => $this->defaultStr($r['STATUS_PIP'] ?? null, 'Tidak'),
-                    'no_kip' => $this->nullableStr($r['NO_KIP'] ?? null),
-                    'rek_pip' => $this->nullableStr($r['NO_REKENING_PIP'] ?? null),
-                    'nama_rek_pip' => $this->nullableStr($r['NAMA_REKENING_PIP'] ?? null),
-                    'status_pkh' => $this->defaultStr($r['STATUS_PKH'] ?? null, 'Tidak'),
-                    'no_pkh' => $this->nullableStr($r['NO_PKH'] ?? null),
-                    'status_kks' => $this->defaultStr($r['STATUS_KKS'] ?? null, 'Tidak'),
-                    'no_kks' => $this->nullableStr($r['NO_KKS'] ?? null),
-                    'tb' => is_numeric($r['TINGGI_BADAN'] ?? null) ? (int) $r['TINGGI_BADAN'] : null,
-                    'bb' => is_numeric($r['BERAT_BADAN'] ?? null) ? (int) $r['BERAT_BADAN'] : null,
-                    'lingkar_kepala' => is_numeric($r['LINGKAR_KEPALA'] ?? null) ? (int) $r['LINGKAR_KEPALA'] : null,
-                    'gol_darah' => $this->defaultStr($r['GOLONGAN_DARAH'] ?? null, 'Tidak Tahu'),
-                    'disabilitas' => $this->defaultStr($r['KEBUTUHAN_KHUSUS'] ?? null, 'Tidak Ada'),
-                    'keluar_dari_madrasah' => $this->defaultStr($r['KELUAR_DARI_MADRASAH'] ?? null, 'Masih Aktif'),
-                    'tgl_keluar' => $this->normalizeDate($r['TANGGAL_KELUAR'] ?? null),
-                    'no_seri_ijazah_madrasah' => $this->nullableStr($r['NO_SERI_IJAZAH_MADRASAH'] ?? null),
-                    'sekolah_tujuan' => $this->nullableStr($r['SEKOLAH_TUJUAN'] ?? null),
-                    'keterangan_keluar' => $this->nullableStr($r['KETERANGAN_KELUAR'] ?? null),
-                ];
+            $payload = [
+                'nis_lokal' => $this->nullableStr($r['NIS_LOKAL'] ?? null, 30),
+                'nisn' => $nisn,
+                'nik' => $nik,
+                'no_kk' => $this->nullableDigits($r['NO_KK'] ?? null, 16),
+                'nama' => $nama,
+                'tempat_lahir' => $this->nullableStr($r['TEMPAT_LAHIR'] ?? null, 100),
+                'tgl_lahir' => $this->normalizeDate($r['TANGGAL_LAHIR'] ?? null),
+                'jk' => str_starts_with($jkRaw, 'P') ? 'P' : 'L',
+                'agama' => $this->defaultStr($r['AGAMA'] ?? null, 'Islam', 30),
+                'kewarganegaraan' => $this->defaultStr($r['KEWARGANEGARAAN'] ?? null, 'WNI', 10),
+                'anak_ke' => min(99, max(1, (int) ($r['ANAK_KE'] ?? 1))),
+                'jml_saudara' => min(99, max(0, (int) ($r['JML_SAUDARA'] ?? 0))),
+                'hp_siswa' => $this->nullableStr($r['NO_HP'] ?? null, 30),
+                'hobi' => $this->nullableStr($r['HOBI'] ?? null, 255),
+                'cita_cita' => $this->nullableStr($r['CITA_CITA'] ?? null, 255),
+                'rombel_id' => $rombelRef?->id,
+                'tingkat' => $tingkat,
+                'rombel' => $rombelKode,
+                'rombel_masuk' => mb_substr($existing?->rombel_masuk ?? $rombelKode, 0, 20),
+                'status_siswa' => $this->defaultStr($r['STATUS_SISWA'] ?? null, 'Aktif', 30),
+                'tgl_masuk' => $this->normalizeDate($r['TGL_MASUK'] ?? null),
+                'jenis_pendaftaran' => $this->defaultStr($r['JENIS_PENDAFTARAN'] ?? null, 'Siswa Baru', 30),
+                'asal_sekolah' => $this->nullableStr($r['ASAL_SEKOLAH'] ?? null, 255),
+                'npsn_asal' => $this->nullableStr($r['NPSN_ASAL'] ?? null, 20),
+                'no_ijazah_asal' => $this->nullableStr($r['NO_SERI_IJAZAH_ASAL'] ?? null, 60),
+                'no_un_sebelumnya' => $this->nullableStr($r['NO_UN_SEBELUMNYA'] ?? null, 60),
+                'tempat_tinggal' => $this->defaultStr($r['JENIS_TEMPAT_TINGGAL'] ?? null, 'Bersama Orang Tua', 50),
+                'nsp_pesantren' => $this->nullableStr($r['NSP_PESANTREN'] ?? null, 30),
+                'nama_pondok' => $this->nullableStr($r['NAMA_PESANTREN'] ?? null, 255),
+                'alamat_jalan' => $this->nullableStr($r['ALAMAT_JALAN'] ?? null, 255),
+                'rt' => $this->nullableStr($r['RT'] ?? null, 10),
+                'rw' => $this->nullableStr($r['RW'] ?? null, 10),
+                'desa' => $this->nullableStr($r['KELURAHAN_DESA'] ?? null, 100),
+                'kecamatan' => $this->nullableStr($r['KECAMATAN'] ?? null, 100),
+                'kabupaten' => $this->nullableStr($r['KABUPATEN_KOTA'] ?? null, 100),
+                'provinsi' => $this->nullableStr($r['PROVINSI'] ?? null, 100),
+                'kode_pos' => $this->nullableStr($r['KODE_POS'] ?? null, 10),
+                'jarak' => $this->nullableStr($r['JARAK_KE_MADRASAH'] ?? null, 60),
+                'transportasi' => $this->nullableStr($r['TRANSPORTASI'] ?? null, 60),
+                'waktu_tempuh' => $this->nullableStr($r['WAKTU_TEMPUH'] ?? null, 60),
+                'ayah_nama' => $this->nullableStr($r['NAMA_AYAH'] ?? null, 255),
+                'ayah_status' => $this->defaultStr($r['STATUS_AYAH'] ?? null, 'Masih Hidup', 30),
+                'ayah_nik' => $this->nullableDigits($r['NIK_AYAH'] ?? null, 16),
+                'ayah_ttl' => $this->nullableStr($r['TTL_AYAH'] ?? null, 100),
+                'ayah_pendidikan' => $this->nullableStr($r['PENDIDIKAN_AYAH'] ?? null, 60),
+                'ayah_pekerjaan' => $this->nullableStr($r['PEKERJAAN_AYAH'] ?? null, 80),
+                'ayah_penghasilan' => $this->nullableStr($r['PENGHASILAN_AYAH'] ?? null, 80),
+                'ibu_nama' => $this->nullableStr($r['NAMA_IBU'] ?? null, 255),
+                'ibu_status' => $this->defaultStr($r['STATUS_IBU'] ?? null, 'Masih Hidup', 30),
+                'ibu_nik' => $this->nullableDigits($r['NIK_IBU'] ?? null, 16),
+                'ibu_ttl' => $this->nullableStr($r['TTL_IBU'] ?? null, 100),
+                'ibu_pendidikan' => $this->nullableStr($r['PENDIDIKAN_IBU'] ?? null, 60),
+                'ibu_pekerjaan' => $this->nullableStr($r['PEKERJAAN_IBU'] ?? null, 80),
+                'ibu_penghasilan' => $this->nullableStr($r['PENGHASILAN_IBU'] ?? null, 80),
+                'ortu_hp' => $this->nullableStr($r['ORTU_HP'] ?? null, 30),
+                'wali_nama' => $this->nullableStr($r['NAMA_WALI'] ?? null, 255),
+                'wali_nik' => $this->nullableDigits($r['NIK_WALI'] ?? null, 16),
+                'wali_pekerjaan' => $this->nullableStr($r['PEKERJAAN_WALI'] ?? null, 80),
+                'wali_penghasilan' => $this->nullableStr($r['PENGHASILAN_WALI'] ?? null, 80),
+                'wali_hubungan' => $this->nullableStr($r['HUBUNGAN_WALI'] ?? null, 50),
+                'wali_hp' => $this->nullableStr($r['WALI_HP'] ?? null, 30),
+                'status_pip' => $this->defaultStr($r['STATUS_PIP'] ?? null, 'Tidak', 10),
+                'no_kip' => $this->nullableStr($r['NO_KIP'] ?? null, 50),
+                'rek_pip' => $this->nullableStr($r['NO_REKENING_PIP'] ?? null, 80),
+                'nama_rek_pip' => $this->nullableStr($r['NAMA_REKENING_PIP'] ?? null, 255),
+                'status_pkh' => $this->defaultStr($r['STATUS_PKH'] ?? null, 'Tidak', 10),
+                'no_pkh' => $this->nullableStr($r['NO_PKH'] ?? null, 50),
+                'status_kks' => $this->defaultStr($r['STATUS_KKS'] ?? null, 'Tidak', 10),
+                'no_kks' => $this->nullableStr($r['NO_KKS'] ?? null, 50),
+                'tb' => is_numeric($r['TINGGI_BADAN'] ?? null) ? min(300, max(0, (int) $r['TINGGI_BADAN'])) : null,
+                'bb' => is_numeric($r['BERAT_BADAN'] ?? null) ? min(300, max(0, (int) $r['BERAT_BADAN'])) : null,
+                'lingkar_kepala' => is_numeric($r['LINGKAR_KEPALA'] ?? null) ? min(150, max(0, (int) $r['LINGKAR_KEPALA'])) : null,
+                'gol_darah' => $this->defaultStr($r['GOLONGAN_DARAH'] ?? null, 'Tidak Tahu', 15),
+                'disabilitas' => $this->defaultStr($r['KEBUTUHAN_KHUSUS'] ?? null, 'Tidak Ada', 60),
+                'keluar_dari_madrasah' => $this->defaultStr($r['KELUAR_DARI_MADRASAH'] ?? null, 'Masih Aktif', 50),
+                'tgl_keluar' => $this->normalizeDate($r['TANGGAL_KELUAR'] ?? null),
+                'no_seri_ijazah_madrasah' => $this->nullableStr($r['NO_SERI_IJAZAH_MADRASAH'] ?? null, 60),
+                'sekolah_tujuan' => $this->nullableStr($r['SEKOLAH_TUJUAN'] ?? null, 255),
+                'keterangan_keluar' => $this->nullableStr($r['KETERANGAN_KELUAR'] ?? null, 1000),
+            ];
 
+            try {
                 if ($existing) {
                     $existing->update($payload);
                 } else {
                     Student::create($payload);
                 }
-
                 $imported++;
+            } catch (\Throwable) {
+                $skipped++;
             }
-        });
+        }
 
         $msg = "Berhasil mengimpor {$imported} data siswa dari Excel.";
         if ($skipped > 0) {
-            $msg .= " ({$skipped} baris dilewati karena Nama kosong, NISN bukan 10 digit, NIK bukan 16 digit, atau NIK duplikat).";
+            $msg .= " ({$skipped} baris dilewati karena tidak valid atau duplikat).";
         }
 
         return back()->with('success', $msg);
@@ -566,18 +567,25 @@ class EksporController extends Controller
         return $default;
     }
 
-    private function nullableStr(mixed $value): ?string
+    private function nullableStr(mixed $value, int $maxLength = 255): ?string
     {
         $str = trim((string) $value);
 
-        return $str === '' ? null : $str;
+        return $str === '' ? null : mb_substr($str, 0, $maxLength);
     }
 
-    private function defaultStr(mixed $value, string $default): string
+    private function nullableDigits(mixed $value, int $maxLength): ?string
+    {
+        $digits = preg_replace('/\D/', '', (string) $value) ?? '';
+
+        return $digits === '' ? null : substr($digits, 0, $maxLength);
+    }
+
+    private function defaultStr(mixed $value, string $default, int $maxLength = 255): string
     {
         $str = trim((string) $value);
 
-        return $str === '' ? $default : $str;
+        return $str === '' ? $default : mb_substr($str, 0, $maxLength);
     }
 
     private function normalizeDate(mixed $value): ?string
@@ -585,6 +593,10 @@ class EksporController extends Controller
         $str = trim((string) $value);
         if ($str === '') {
             return null;
+        }
+        // Tangani format tanggal angka serial Excel (contoh: 43569)
+        if (is_numeric($str) && (float) $str > 15000 && (float) $str < 80000) {
+            return gmdate('Y-m-d', ((int) $str - 25569) * 86400);
         }
         $ts = strtotime($str);
 

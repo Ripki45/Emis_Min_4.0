@@ -1,6 +1,7 @@
 import {
     ArrowLeftRight,
     Building2,
+    ShieldCheck,
     FileSpreadsheet,
     GraduationCap,
     Layers,
@@ -76,6 +77,21 @@ export const navGroups: NavGroup[] = [
                 title: "Profil Madrasah",
                 href: "/emis/profil",
                 icon: Building2,
+            },
+        ],
+    },
+    {
+        label: "PMB Madrasah",
+        items: [
+            {
+                title: "Master Sekolah & Jenis",
+                href: "/pmb/admin/master-sekolah",
+                icon: Building2,
+            },
+            {
+                title: "Manajemen Akun",
+                href: "/pmb/admin/akun",
+                icon: ShieldCheck,
             },
         ],
     },
