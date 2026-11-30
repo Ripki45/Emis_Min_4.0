@@ -29,6 +29,12 @@ class PublicPmbController extends Controller
             ...$portal->buildLookupPayload($request),
             'setting' => $setting,
             'banners' => PmbBanner::where('is_active', true)->orderBy('urutan')->orderBy('id')->get(),
+            'schools' => MasterSchool::where('is_active', true)
+                ->orderBy('nama_sekolah')
+                ->get(['id', 'nama_sekolah', 'jenjang', 'npsn']),
+            'registrationTypes' => PmbRegistrationType::where('is_active', true)
+                ->orderBy('id')
+                ->get(['id', 'kode', 'nama', 'emis_mapping', 'deskripsi']),
             'stats' => [
                 'total_pendaftar' => PmbRegistration::where('tahun_pelajaran', $setting->tahun_pelajaran)->count(),
                 'sekolah_mitra' => MasterSchool::where('is_active', true)->count(),

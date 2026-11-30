@@ -250,6 +250,14 @@
         @apply h-10 w-full rounded-lg border border-input bg-background px-3 text-sm shadow-xs transition-[color,box-shadow,border-color] outline-none placeholder:text-muted-foreground/70;
     }
 
+    textarea.field {
+        @apply h-auto min-h-24 py-2.5 leading-relaxed;
+    }
+
+    input[type='file'].field {
+        @apply h-auto cursor-pointer py-2 file:mr-3 file:rounded-md file:border-0 file:bg-emerald-600/10 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-emerald-700 hover:file:bg-emerald-600/20 dark:file:text-emerald-300;
+    }
+
     .field:focus-visible {
         @apply border-ring ring-2 ring-ring/25;
     }

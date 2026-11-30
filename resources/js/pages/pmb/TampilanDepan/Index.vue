@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { Head, router, useForm } from "@inertiajs/vue3";
 import {
+    CheckCircle2,
+    ClipboardList,
     ExternalLink,
+    FileText,
     Image,
     Megaphone,
     Pencil,
+    Phone,
     Plus,
     Save,
     Trash2,
@@ -19,6 +23,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
+import QuillEditor from "@/components/ui/QuillEditor.vue";
 import type { PmbBannerItem, PmbSettingData } from "@/types/pmb";
 
 defineOptions({
@@ -35,7 +40,7 @@ const props = defineProps<{
     banners: PmbBannerItem[];
 }>();
 
-const activeTab = ref<"banners" | "konten" | "popup">("banners");
+const activeTab = ref<"banners" | "konten" | "popup">("konten");
 
 // Form Pengaturan Konten & Popup
 const settingForm = useForm({
@@ -75,8 +80,11 @@ function submitSettings() {
             settingForm.popup_gambar = null;
             toast.success("Pengaturan tampilan depan berhasil disimpan.");
         },
-        onError: () =>
-            toast.error("Gagal menyimpan pengaturan tampilan depan."),
+        onError: (errors) =>
+            toast.error(
+                Object.values(errors)[0] ||
+                    "Gagal menyimpan pengaturan tampilan depan.",
+            ),
     });
 }
 
@@ -156,14 +164,14 @@ function deleteBanner(b: PmbBannerItem) {
 <template>
     <Head title="CMS Tampilan Depan PMB Madrasah" />
 
-    <div class="flex flex-col gap-5 p-4 md:p-6">
+    <div class="mx-auto flex max-w-6xl flex-col gap-6 p-4 md:p-6">
         <PageHeader
             title="Tampilan Depan PMB Madrasah (PPMBM)"
             description="Kelola Banner Slide carousel landscape, Tata Cara Pendaftaran, Persyaratan, Kontak Pendaftaran, dan Popup Pengumuman."
         >
             <template #actions>
                 <a
-                    href="/pmb"
+                    href="/"
                     target="_blank"
                     class="chip gap-1.5 font-semibold"
                 >
@@ -186,10 +194,10 @@ function deleteBanner(b: PmbBannerItem) {
         <div class="surface flex flex-wrap gap-2 p-2">
             <button
                 type="button"
-                class="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold"
+                class="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition"
                 :class="
                     activeTab === 'banners'
-                        ? 'bg-emerald-600 text-white'
+                        ? 'bg-emerald-600 text-white shadow-xs'
                         : 'text-muted-foreground hover:bg-muted'
                 "
                 @click="activeTab = 'banners'"
@@ -199,22 +207,23 @@ function deleteBanner(b: PmbBannerItem) {
             </button>
             <button
                 type="button"
-                class="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold"
+                class="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition"
                 :class="
                     activeTab === 'konten'
-                        ? 'bg-emerald-600 text-white'
+                        ? 'bg-emerald-600 text-white shadow-xs'
                         : 'text-muted-foreground hover:bg-muted'
                 "
                 @click="activeTab = 'konten'"
             >
+                <FileText class="size-4" />
                 Tata Cara, Persyaratan &amp; Kontak
             </button>
             <button
                 type="button"
-                class="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold"
+                class="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition"
                 :class="
                     activeTab === 'popup'
-                        ? 'bg-emerald-600 text-white'
+                        ? 'bg-emerald-600 text-white shadow-xs'
                         : 'text-muted-foreground hover:bg-muted'
                 "
                 @click="activeTab = 'popup'"
@@ -232,7 +241,7 @@ function deleteBanner(b: PmbBannerItem) {
             >
                 <Image class="size-8 text-muted-foreground" />
                 <p class="text-sm font-semibold">Belum ada banner slide</p>
-                <p class="text-xs text-muted-foreground">
+                <p class="max-w-md text-xs text-muted-foreground">
                     Unggah gambar landscape (rekomendasi 16:6 atau 1600×600 px)
                     agar tampil sebagai carousel di halaman depan PMB.
                 </p>
@@ -248,7 +257,7 @@ function deleteBanner(b: PmbBannerItem) {
 
             <div
                 v-else
-                class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"
+                class="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3"
             >
                 <div
                     v-for="b in banners"
@@ -315,84 +324,133 @@ function deleteBanner(b: PmbBannerItem) {
         <!-- TAB 2: TATA CARA, PERSYARATAN & KONTAK -->
         <form
             v-else-if="activeTab === 'konten'"
-            class="surface space-y-5 p-6 text-xs"
+            class="space-y-6 text-xs"
             @submit.prevent="submitSettings"
         >
-            <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
-                <div>
-                    <label class="mb-1.5 block font-semibold">
-                        Tahun Pelajaran PMB *
-                    </label>
-                    <input
-                        v-model="settingForm.tahun_pelajaran"
-                        type="text"
-                        class="field font-semibold"
-                        placeholder="2026/2027"
-                        required
-                    />
+            <!-- Kartu 1: Informasi Hero & Status PMB -->
+            <div class="surface space-y-5 p-6">
+                <div class="border-b border-border/60 pb-3">
+                    <h2 class="text-sm font-bold">
+                        Informasi Utama (Hero &amp; Status PMB)
+                    </h2>
+                    <p class="mt-0.5 text-xs text-muted-foreground">
+                        Atur tahun pelajaran, judul utama, deskripsi singkat,
+                        dan status buka/tutup pendaftaran online.
+                    </p>
                 </div>
-                <div class="md:col-span-2">
-                    <label class="mb-1.5 block font-semibold">
-                        Judul Utama (Hero) *
-                    </label>
-                    <input
-                        v-model="settingForm.judul_hero"
-                        type="text"
-                        class="field"
-                        required
-                    />
-                </div>
-                <div class="md:col-span-3">
-                    <label class="mb-1.5 block font-semibold">
-                        Subjudul / Deskripsi Singkat
-                    </label>
-                    <textarea
-                        v-model="settingForm.subjudul_hero"
-                        rows="2"
-                        class="field"
-                    />
-                </div>
-                <div class="md:col-span-3">
-                    <label class="inline-flex items-center gap-2 font-semibold">
+
+                <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
+                    <div>
+                        <label class="mb-2 block font-semibold">
+                            Tahun Pelajaran PMB *
+                        </label>
                         <input
-                            v-model="settingForm.is_open"
-                            type="checkbox"
-                            class="size-4 accent-emerald-600"
+                            v-model="settingForm.tahun_pelajaran"
+                            type="text"
+                            class="field font-semibold"
+                            placeholder="2026/2027"
+                            required
                         />
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="mb-2 block font-semibold">
+                            Judul Utama (Hero) *
+                        </label>
+                        <input
+                            v-model="settingForm.judul_hero"
+                            type="text"
+                            class="field"
+                            required
+                        />
+                    </div>
+                    <div class="md:col-span-3">
+                        <label class="mb-2 block font-semibold">
+                            Subjudul / Deskripsi Singkat
+                        </label>
+                        <textarea
+                            v-model="settingForm.subjudul_hero"
+                            rows="3"
+                            class="field"
+                            placeholder="Deskripsi singkat tentang penerimaan murid baru…"
+                        />
+                    </div>
+                </div>
+
+                <label
+                    class="flex cursor-pointer items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3 font-semibold"
+                >
+                    <input
+                        v-model="settingForm.is_open"
+                        type="checkbox"
+                        class="size-4 accent-emerald-600"
+                    />
+                    <span>
                         Buka Pendaftaran PMB Online (jika dimatikan, formulir
                         daftar mandiri akan ditutup)
-                    </label>
-                </div>
+                    </span>
+                </label>
             </div>
 
-            <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div>
-                    <label class="mb-1.5 block font-semibold">
-                        Tata Cara Pendaftaran (1 baris = 1 langkah)
-                    </label>
-                    <textarea
-                        v-model="settingForm.tata_cara"
-                        rows="7"
-                        class="field leading-relaxed"
-                    />
-                </div>
-                <div>
-                    <label class="mb-1.5 block font-semibold">
-                        Persyaratan Pendaftaran (1 baris = 1 poin)
-                    </label>
-                    <textarea
-                        v-model="settingForm.persyaratan"
-                        rows="7"
-                        class="field leading-relaxed"
-                    />
-                </div>
-            </div>
-
-            <div class="border-t border-border/60 pt-4">
-                <h3 class="mb-3 text-sm font-bold">Kontak Pendaftaran</h3>
-                <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <!-- Kartu 2: Editor Quill Tata Cara Pendaftaran -->
+            <div class="surface space-y-4 p-6">
+                <div class="flex items-center gap-2 border-b border-border/60 pb-3">
+                    <ClipboardList class="size-4 text-emerald-600" />
                     <div>
-                        <label class="mb-1.5 block font-semibold">
+                        <h2 class="text-sm font-bold">
+                            Tata Cara Pendaftaran
+                        </h2>
+                        <p class="text-xs text-muted-foreground">
+                            Gunakan format daftar bernomor, teks tebal, atau
+                            tautan melalui editor Quill.js.
+                        </p>
+                    </div>
+                </div>
+
+                <QuillEditor
+                    v-model="settingForm.tata_cara"
+                    :min-height="210"
+                    placeholder="Tuliskan langkah-langkah pendaftaran murid baru…"
+                />
+            </div>
+
+            <!-- Kartu 3: Editor Quill Persyaratan Pendaftaran -->
+            <div class="surface space-y-4 p-6">
+                <div class="flex items-center gap-2 border-b border-border/60 pb-3">
+                    <CheckCircle2 class="size-4 text-emerald-600" />
+                    <div>
+                        <h2 class="text-sm font-bold">
+                            Persyaratan Pendaftaran &amp; Daftar Ulang
+                        </h2>
+                        <p class="text-xs text-muted-foreground">
+                            Susun poin-poin berkas persyaratan pendaftaran dengan
+                            rapi menggunakan bullet list atau penebalan.
+                        </p>
+                    </div>
+                </div>
+
+                <QuillEditor
+                    v-model="settingForm.persyaratan"
+                    :min-height="210"
+                    placeholder="Tuliskan persyaratan dokumen pendaftaran…"
+                />
+            </div>
+
+            <!-- Kartu 4: Kontak Panitia Pendaftaran -->
+            <div class="surface space-y-5 p-6">
+                <div class="flex items-center gap-2 border-b border-border/60 pb-3">
+                    <Phone class="size-4 text-emerald-600" />
+                    <div>
+                        <h2 class="text-sm font-bold">Kontak Pendaftaran</h2>
+                        <p class="text-xs text-muted-foreground">
+                            Ditampilkan pada panel bantuan dan footer halaman
+                            depan PMB.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
+                    <div>
+                        <label class="mb-2 block font-semibold">
                             Nama Panitia / Narahubung
                         </label>
                         <input
@@ -402,7 +460,7 @@ function deleteBanner(b: PmbBannerItem) {
                         />
                     </div>
                     <div>
-                        <label class="mb-1.5 block font-semibold">
+                        <label class="mb-2 block font-semibold">
                             No. WhatsApp Panitia
                         </label>
                         <input
@@ -413,7 +471,7 @@ function deleteBanner(b: PmbBannerItem) {
                         />
                     </div>
                     <div>
-                        <label class="mb-1.5 block font-semibold">
+                        <label class="mb-2 block font-semibold">
                             Email Panitia
                         </label>
                         <input
@@ -423,7 +481,7 @@ function deleteBanner(b: PmbBannerItem) {
                         />
                     </div>
                     <div class="md:col-span-3">
-                        <label class="mb-1.5 block font-semibold">
+                        <label class="mb-2 block font-semibold">
                             Alamat Sekretariat Pendaftaran
                         </label>
                         <input
@@ -439,7 +497,7 @@ function deleteBanner(b: PmbBannerItem) {
                 <button
                     type="submit"
                     :disabled="settingForm.processing"
-                    class="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-5 font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                    class="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-600 px-6 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
                 >
                     <Save class="size-4" />
                     {{
@@ -454,21 +512,33 @@ function deleteBanner(b: PmbBannerItem) {
         <!-- TAB 3: POPUP PENGUMUMAN -->
         <form
             v-else
-            class="surface space-y-4 p-6 text-xs"
+            class="surface space-y-6 p-6 text-xs"
             @submit.prevent="submitSettings"
         >
-            <label class="inline-flex items-center gap-2 text-sm font-bold">
+            <div class="border-b border-border/60 pb-3">
+                <h2 class="text-sm font-bold">Popup Pengumuman Halaman Depan</h2>
+                <p class="mt-0.5 text-xs text-muted-foreground">
+                    Atur pengumuman atau brosur penting yang muncul otomatis
+                    saat pengunjung membuka halaman PMB.
+                </p>
+            </div>
+
+            <label
+                class="flex cursor-pointer items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3 text-sm font-bold"
+            >
                 <input
                     v-model="settingForm.popup_aktif"
                     type="checkbox"
                     class="size-4 accent-emerald-600"
                 />
-                Aktifkan Popup Pengumuman saat pengunjung membuka halaman depan
-                PMB
+                <span>
+                    Aktifkan Popup Pengumuman saat pengunjung membuka halaman
+                    depan PMB
+                </span>
             </label>
 
             <div>
-                <label class="mb-1.5 block font-semibold">
+                <label class="mb-2 block font-semibold">
                     Judul Popup Pengumuman
                 </label>
                 <input
@@ -480,31 +550,31 @@ function deleteBanner(b: PmbBannerItem) {
             </div>
 
             <div>
-                <label class="mb-1.5 block font-semibold">
+                <label class="mb-2 block font-semibold">
                     Isi Pengumuman
                 </label>
-                <textarea
+                <QuillEditor
                     v-model="settingForm.popup_isi"
-                    rows="5"
-                    class="field"
+                    :min-height="220"
+                    placeholder="Tulis isi pengumuman penting di sini…"
                 />
             </div>
 
             <div>
-                <label class="mb-1.5 block font-semibold">
+                <label class="mb-2 block font-semibold">
                     Gambar Brosur / Pamflet Popup (Opsional)
                 </label>
                 <input
                     type="file"
                     accept="image/*"
-                    class="field py-1.5"
+                    class="field"
                     @change="handlePopupImage"
                 />
-                <div v-if="popupPreview" class="mt-3 flex items-start gap-3">
+                <div v-if="popupPreview" class="mt-4 flex flex-wrap items-start gap-4">
                     <img
                         :src="popupPreview"
                         alt="Preview Popup"
-                        class="max-h-44 rounded-lg border border-border object-contain"
+                        class="max-h-52 rounded-xl border border-border object-contain"
                     />
                     <button
                         type="button"
@@ -520,14 +590,18 @@ function deleteBanner(b: PmbBannerItem) {
                 </div>
             </div>
 
-            <div class="flex justify-end">
+            <div class="flex justify-end border-t border-border/60 pt-4">
                 <button
                     type="submit"
                     :disabled="settingForm.processing"
-                    class="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-5 font-bold text-white hover:bg-emerald-700"
+                    class="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-600 px-6 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
                 >
                     <Save class="size-4" />
-                    Simpan Pengaturan Popup
+                    {{
+                        settingForm.processing
+                            ? "Menyimpan…"
+                            : "Simpan Pengaturan Popup"
+                    }}
                 </button>
             </div>
         </form>
@@ -545,9 +619,9 @@ function deleteBanner(b: PmbBannerItem) {
                     </DialogTitle>
                 </DialogHeader>
 
-                <form class="space-y-3 text-xs" @submit.prevent="submitBanner">
+                <form class="space-y-4 text-xs" @submit.prevent="submitBanner">
                     <div>
-                        <label class="mb-1 block font-semibold">
+                        <label class="mb-1.5 block font-semibold">
                             Judul Banner *
                         </label>
                         <input
@@ -558,7 +632,7 @@ function deleteBanner(b: PmbBannerItem) {
                         />
                     </div>
                     <div>
-                        <label class="mb-1 block font-semibold">
+                        <label class="mb-1.5 block font-semibold">
                             Subjudul / Keterangan Singkat
                         </label>
                         <input
@@ -568,14 +642,14 @@ function deleteBanner(b: PmbBannerItem) {
                         />
                     </div>
                     <div>
-                        <label class="mb-1 block font-semibold">
+                        <label class="mb-1.5 block font-semibold">
                             Gambar Landscape (JPG/PNG/WEBP, maks 4 MB)
                             {{ editingBanner ? "(opsional)" : "*" }}
                         </label>
                         <input
                             type="file"
                             accept="image/*"
-                            class="field py-1.5"
+                            class="field"
                             :required="!editingBanner"
                             @change="handleBannerImage"
                         />
@@ -583,12 +657,12 @@ function deleteBanner(b: PmbBannerItem) {
                             v-if="bannerPreview"
                             :src="bannerPreview"
                             alt="Preview Banner"
-                            class="mt-2 aspect-[16/7] w-full rounded-lg border border-border object-cover"
+                            class="mt-3 aspect-[16/7] w-full rounded-lg border border-border object-cover"
                         />
                     </div>
-                    <div class="grid grid-cols-2 gap-3">
+                    <div class="grid grid-cols-2 gap-4">
                         <div>
-                            <label class="mb-1 block font-semibold">
+                            <label class="mb-1.5 block font-semibold">
                                 Link Tombol (Opsional)
                             </label>
                             <input
@@ -599,7 +673,7 @@ function deleteBanner(b: PmbBannerItem) {
                             />
                         </div>
                         <div>
-                            <label class="mb-1 block font-semibold">
+                            <label class="mb-1.5 block font-semibold">
                                 Urutan Slide
                             </label>
                             <input

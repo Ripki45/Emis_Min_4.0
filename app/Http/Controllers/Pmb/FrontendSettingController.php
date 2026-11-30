@@ -30,16 +30,16 @@ class FrontendSettingController extends Controller
             'tahun_pelajaran' => ['required', 'string', 'max:50'],
             'is_open' => ['boolean'],
             'judul_hero' => ['required', 'string', 'max:255'],
-            'subjudul_hero' => ['nullable', 'string', 'max:1000'],
-            'tata_cara' => ['nullable', 'string', 'max:10000'],
-            'persyaratan' => ['nullable', 'string', 'max:10000'],
+            'subjudul_hero' => ['nullable', 'string', 'max:2000'],
+            'tata_cara' => ['nullable', 'string', 'max:50000'],
+            'persyaratan' => ['nullable', 'string', 'max:50000'],
             'kontak_nama' => ['nullable', 'string', 'max:255'],
             'kontak_wa' => ['nullable', 'string', 'max:30'],
             'kontak_email' => ['nullable', 'email', 'max:255'],
             'kontak_alamat' => ['nullable', 'string', 'max:1000'],
             'popup_aktif' => ['boolean'],
             'popup_judul' => ['nullable', 'string', 'max:255'],
-            'popup_isi' => ['nullable', 'string', 'max:5000'],
+            'popup_isi' => ['nullable', 'string', 'max:50000'],
             'popup_gambar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
             'remove_popup_gambar' => ['boolean'],
         ]);
@@ -47,6 +47,11 @@ class FrontendSettingController extends Controller
         $payload = collect($data)->except(['popup_gambar', 'remove_popup_gambar'])->all();
         $payload['is_open'] = $request->boolean('is_open');
         $payload['popup_aktif'] = $request->boolean('popup_aktif');
+        foreach (['tata_cara', 'persyaratan', 'popup_isi'] as $richField) {
+            if (isset($payload[$richField]) && is_string($payload[$richField])) {
+                $payload[$richField] = $this->sanitizeRichHtml($payload[$richField]);
+            }
+        }
 
         if ($request->boolean('remove_popup_gambar') && $setting->popup_gambar) {
             Storage::disk('public')->delete($setting->popup_gambar);
@@ -143,5 +148,18 @@ class FrontendSettingController extends Controller
         $banner->delete();
 
         return back()->with('success', 'Banner slide berhasil dihapus.');
+    }
+
+    private function sanitizeRichHtml(string $html): string
+    {
+        $clean = strip_tags(
+            $html,
+            '<p><br><strong><b><em><i><u><s><ol><ul><li><h1><h2><h3><h4><blockquote><a><span>'
+        );
+
+        $clean = preg_replace('/\son\w+\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $clean) ?? $clean;
+        $clean = preg_replace('/javascript\s*:/i', '', $clean) ?? $clean;
+
+        return trim($clean);
     }
 }
