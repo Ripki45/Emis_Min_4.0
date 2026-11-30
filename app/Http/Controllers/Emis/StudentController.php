@@ -5,8 +5,11 @@ namespace App\Http\Controllers\Emis;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Emis\SaveStudentRequest;
 use App\Models\MadrasahProfile;
+use App\Models\MasterSchool;
+use App\Models\PmbRegistration;
 use App\Models\Rombel;
 use App\Models\Student;
+use App\Services\ActivityNotificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -85,9 +88,15 @@ class StudentController extends Controller
             ->orderBy('kode')
             ->get(['id', 'tingkat', 'kode', 'wali_nama']);
 
+        $schools = MasterSchool::query()
+            ->where('is_active', true)
+            ->orderBy('nama_sekolah')
+            ->get(['id', 'nama_sekolah', 'jenjang', 'npsn']);
+
         return Inertia::render('emis/Siswa/Form', [
             'student' => null,
             'rombels' => $rombels,
+            'schools' => $schools,
             'initialJenisPendaftaran' => (string) $request->string('jenis_pendaftaran', 'Siswa Baru'),
             'initialStep' => max(1, min(6, (int) $request->integer('step', 1))),
         ]);
@@ -96,12 +105,16 @@ class StudentController extends Controller
     public function store(SaveStudentRequest $request): RedirectResponse
     {
         $data = $this->preparePayload($request);
-
-        if ($request->hasFile('foto')) {
-            $data['foto'] = $request->file('foto')->store('emis/students', 'public');
-        }
+        $this->handleUploadedFiles($request, null, $data);
 
         $student = Student::create($data);
+
+        app(ActivityNotificationService::class)->notifySuperadmins(
+            'student_update',
+            "Siswa EMIS Ditambahkan: {$student->nama}",
+            "Kelas {$student->rombel} · NISN {$student->nisn}",
+            "/emis/siswa/{$student->id}/edit",
+        );
 
         return redirect()
             ->route('emis.siswa.index')
@@ -115,11 +128,17 @@ class StudentController extends Controller
             ->orderBy('kode')
             ->get(['id', 'tingkat', 'kode', 'wali_nama']);
 
+        $schools = MasterSchool::query()
+            ->where('is_active', true)
+            ->orderBy('nama_sekolah')
+            ->get(['id', 'nama_sekolah', 'jenjang', 'npsn']);
+
         return Inertia::render('emis/Siswa/Form', [
             'student' => $student,
             'rombels' => $rombels,
+            'schools' => $schools,
             'initialJenisPendaftaran' => $student->jenis_pendaftaran ?? 'Siswa Baru',
-            'initialStep' => 1,
+            'initialStep' => max(1, min(6, (int) request()->integer('step', 1))),
         ]);
     }
 
@@ -128,18 +147,20 @@ class StudentController extends Controller
         $data = $this->preparePayload($request);
 
         if ($request->boolean('remove_foto') && $student->foto) {
-            Storage::disk('public')->delete($student->foto);
+            $this->deleteFileIfUnshared('foto', $student->foto);
             $data['foto'] = null;
         }
 
-        if ($request->hasFile('foto')) {
-            if ($student->foto) {
-                Storage::disk('public')->delete($student->foto);
-            }
-            $data['foto'] = $request->file('foto')->store('emis/students', 'public');
-        }
+        $this->handleUploadedFiles($request, $student, $data);
 
         $student->update($data);
+
+        app(ActivityNotificationService::class)->notifySuperadmins(
+            'student_update',
+            "Data Siswa EMIS Diperbarui: {$student->nama}",
+            "Kelas {$student->rombel} · NISN {$student->nisn}",
+            "/emis/siswa/{$student->id}/edit",
+        );
 
         return redirect()
             ->route('emis.siswa.index')
@@ -149,8 +170,10 @@ class StudentController extends Controller
     public function destroy(Student $student): RedirectResponse
     {
         $nama = $student->nama;
-        if ($student->foto) {
-            Storage::disk('public')->delete($student->foto);
+        foreach ($this->fileFields() as $field => $dir) {
+            if ($student->{$field}) {
+                $this->deleteFileIfUnshared($field, $student->{$field});
+            }
         }
         $student->delete();
 
@@ -164,7 +187,8 @@ class StudentController extends Controller
      */
     private function preparePayload(SaveStudentRequest $request): array
     {
-        $data = $request->safe()->except(['foto', 'remove_foto']);
+        $fileKeys = array_merge(array_keys($this->fileFields()), ['remove_foto']);
+        $data = $request->safe()->except($fileKeys);
 
         $data['nama'] = strtoupper(trim((string) $data['nama']));
         $data['rombel'] = strtoupper(trim((string) $data['rombel']));
@@ -176,12 +200,96 @@ class StudentController extends Controller
         $data['status_pip'] = $data['status_pip'] ?? 'Tidak';
         $data['status_pkh'] = $data['status_pkh'] ?? 'Tidak';
         $data['status_kks'] = $data['status_kks'] ?? 'Tidak';
-        $data['disabilitas'] = ! empty($data['disabilitas']) ? $data['disabilitas'] : 'Tidak Ada';
+
+        if (! empty($data['master_school_id'])) {
+            $school = MasterSchool::find($data['master_school_id']);
+            if ($school) {
+                $data['asal_sekolah'] = ! empty($data['asal_sekolah']) ? $data['asal_sekolah'] : $school->nama_sekolah;
+                $data['npsn_asal'] = ! empty($data['npsn_asal']) ? $data['npsn_asal'] : $school->npsn;
+            }
+        }
+
+        if (($data['kewarganegaraan'] ?? 'WNI') !== 'WNA') {
+            $data['asal_negara'] = null;
+        }
+
+        foreach (['ayah', 'ibu'] as $parent) {
+            $statusKey = "{$parent}_status";
+            if (($data[$statusKey] ?? null) === 'Hidup') {
+                $data[$statusKey] = 'Masih Hidup';
+            } elseif (($data[$statusKey] ?? null) === 'Meninggal') {
+                $data[$statusKey] = 'Sudah Meninggal';
+            }
+
+            $ttlJoined = trim(implode(', ', array_filter([
+                $data["{$parent}_tempat_lahir"] ?? null,
+                $data["{$parent}_tgl_lahir"] ?? null,
+            ])));
+            if ($ttlJoined !== '') {
+                $data["{$parent}_ttl"] = mb_substr($ttlJoined, 0, 100);
+            }
+        }
+
+        $data['ortu_hp'] = $data['ortu_hp']
+            ?? ($data['ayah_hp'] ?? ($data['ibu_hp'] ?? ($data['wali_hp'] ?? null)));
+
+        if (isset($data['status_disabilitas'])) {
+            if ($data['status_disabilitas'] === 'Ya') {
+                $data['disabilitas'] = ! empty($data['disabilitas']) ? $data['disabilitas'] : 'Ada';
+            } else {
+                $data['disabilitas'] = 'Tidak Ada';
+                $data['disabilitas_keterangan'] = null;
+            }
+        } else {
+            $hasDisability = ! empty($data['disabilitas']) && $data['disabilitas'] !== 'Tidak Ada';
+            $data['status_disabilitas'] = $hasDisability ? 'Ya' : 'Tidak';
+            $data['disabilitas'] = $hasDisability ? $data['disabilitas'] : 'Tidak Ada';
+        }
+
         $data['keluar_dari_madrasah'] = $data['keluar_dari_madrasah'] ?? 'Masih Aktif';
 
         $rombelRef = Rombel::where('kode', $data['rombel'])->first();
         $data['rombel_id'] = $rombelRef?->id;
 
         return $data;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function fileFields(): array
+    {
+        return [
+            'foto' => 'emis/students',
+            'file_kk' => 'pmb/berkas',
+            'file_ijazah_ra' => 'pmb/berkas',
+            'file_akta' => 'pmb/berkas',
+            'file_kip' => 'pmb/berkas',
+            'file_pkh' => 'pmb/berkas',
+            'file_kks' => 'pmb/berkas',
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function handleUploadedFiles(SaveStudentRequest $request, ?Student $student, array &$data): void
+    {
+        foreach ($this->fileFields() as $field => $dir) {
+            if ($request->hasFile($field)) {
+                if ($student && $student->{$field}) {
+                    $this->deleteFileIfUnshared($field, $student->{$field});
+                }
+                $data[$field] = $request->file($field)->store($dir, 'public');
+            }
+        }
+    }
+
+    private function deleteFileIfUnshared(string $field, string $path): void
+    {
+        $usedInPmb = PmbRegistration::where($field, $path)->exists();
+        if (! $usedInPmb) {
+            Storage::disk('public')->delete($path);
+        }
     }
 }

@@ -10,6 +10,7 @@ use App\Models\PmbBanner;
 use App\Models\PmbRegistration;
 use App\Models\PmbRegistrationType;
 use App\Models\PmbSetting;
+use App\Services\ActivityNotificationService;
 use App\Services\PmbRegistrationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -89,6 +90,23 @@ class PublicPmbController extends Controller
         ]);
 
         $result = $service->createWithParentAccount($data);
+        $reg = $result['registration'];
+
+        $asalSekolah = $reg->asal_sekolah ?: ($reg->masterSchool?->nama_sekolah ?: 'Pendaftar Umum');
+        $notif = app(ActivityNotificationService::class);
+        $notif->notifySuperadmins(
+            'registration',
+            "Pendaftar Baru (Publik): {$reg->nama}",
+            "No. {$reg->no_pendaftaran} · Asal: {$asalSekolah}",
+            '/pmb/admin/calon-siswa?search=' . urlencode($reg->no_pendaftaran),
+        );
+        $notif->notifySchoolAdmins(
+            $reg->master_school_id,
+            'school_registration',
+            "Siswa Asal Sekolah Mendaftar: {$reg->nama}",
+            "No. {$reg->no_pendaftaran} terdaftar melalui portal publik PMB.",
+            '/pmb/sekolah/dashboard',
+        );
 
         // Otomatis login sebagai akun Orang Tua yang baru dibuat
         Auth::login($result['parent_user']);

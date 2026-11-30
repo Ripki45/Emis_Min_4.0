@@ -164,6 +164,7 @@ class PmbRegistration extends Model
         $lastNumber = self::query()
             ->where('no_pendaftaran', 'like', "{$prefix}%")
             ->orderByDesc('no_pendaftaran')
+            ->lockForUpdate()
             ->value('no_pendaftaran');
 
         $nextSeq = $lastNumber ? ((int) substr($lastNumber, strlen($prefix))) + 1 : 1;

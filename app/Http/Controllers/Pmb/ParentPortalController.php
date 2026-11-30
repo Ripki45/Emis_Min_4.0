@@ -8,6 +8,7 @@ use App\Models\MasterSchool;
 use App\Models\PmbRegistration;
 use App\Models\PmbRegistrationType;
 use App\Models\PmbSetting;
+use App\Services\ActivityNotificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -265,6 +266,14 @@ class ParentPortalController extends Controller
         }
 
         $registration->update($payload);
+        $registration->refresh();
+
+        app(ActivityNotificationService::class)->notifySuperadmins(
+            'registration',
+            "Orang Tua Update Biodata: {$registration->nama}",
+            "No. {$registration->no_pendaftaran} · Kelengkapan EMIS {$registration->emis_completion_percent}%",
+            '/pmb/admin/calon-siswa?search=' . urlencode($registration->no_pendaftaran),
+        );
 
         return back()->with('success', 'Formulir 6-Step PMB & berkas persyaratan berhasil disimpan.');
     }

@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, router, usePage } from '@inertiajs/vue3';
 import {
     Bell,
-    Boxes,
     CheckCheck,
-    ShoppingBag,
+    Database,
+    Layers,
+    School,
+    Settings,
+    UserCheck,
     UserPlus,
 } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -15,70 +18,91 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import type { HeaderNotificationItem } from '@/types/global';
 
-type Notification = {
-    id: number;
-    icon: typeof ShoppingBag;
-    tone: string;
-    title: string;
-    description: string;
-    time: string;
-    read: boolean;
-    href: string;
-};
+const page = usePage();
 
-const notifications = ref<Notification[]>([
-    {
-        id: 1,
-        icon: ShoppingBag,
-        tone: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-300',
-        title: 'New order received',
-        description: 'ORD-10672 · Aurora Wireless Headphones',
-        time: '2 min ago',
-        read: false,
-        href: '/orders',
-    },
-    {
-        id: 2,
-        icon: Boxes,
-        tone: 'bg-amber-500/10 text-amber-600 dark:text-amber-300',
-        title: 'Low stock alert',
-        description: 'Halo Portable Speaker has only 7 left',
-        time: '24 min ago',
-        read: false,
-        href: '/products',
-    },
-    {
-        id: 3,
-        icon: UserPlus,
-        tone: 'bg-teal-500/10 text-teal-600 dark:text-teal-300',
-        title: 'New customer signed up',
-        description: 'Maya Chen joined from Singapore',
-        time: '1 hour ago',
-        read: false,
-        href: '/customers',
-    },
-    {
-        id: 4,
-        icon: CheckCheck,
-        tone: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300',
-        title: 'Payout completed',
-        description: '$4,280.00 transferred to your bank',
-        time: 'Yesterday',
-        read: true,
-        href: '/analytics',
-    },
-]);
-
-const unreadCount = computed(
-    () => notifications.value.filter((item) => !item.read).length,
+const notificationState = computed(
+    () =>
+        page.props.notifications ?? {
+            unread_count: 0,
+            items: [] as HeaderNotificationItem[],
+        },
 );
 
+const items = computed(() => notificationState.value.items ?? []);
+const unreadCount = computed(() => notificationState.value.unread_count ?? 0);
+
+const categoryConfig: Record<
+    string,
+    { icon: typeof Bell; tone: string }
+> = {
+    registration: {
+        icon: UserPlus,
+        tone: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300',
+    },
+    school_registration: {
+        icon: School,
+        tone: 'bg-teal-500/15 text-teal-600 dark:text-teal-300',
+    },
+    verification: {
+        icon: UserCheck,
+        tone: 'bg-blue-500/15 text-blue-600 dark:text-blue-300',
+    },
+    sorting: {
+        icon: Layers,
+        tone: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300',
+    },
+    emis_sync: {
+        icon: Database,
+        tone: 'bg-emerald-600/15 text-emerald-700 dark:text-emerald-300',
+    },
+    student_update: {
+        icon: CheckCheck,
+        tone: 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-300',
+    },
+    system_update: {
+        icon: Settings,
+        tone: 'bg-amber-500/15 text-amber-600 dark:text-amber-300',
+    },
+};
+
+function iconFor(category: string) {
+    return categoryConfig[category]?.icon ?? Bell;
+}
+
+function toneFor(category: string): string {
+    return (
+        categoryConfig[category]?.tone ??
+        'bg-muted text-muted-foreground'
+    );
+}
+
+function openNotification(item: HeaderNotificationItem) {
+    if (!item.read) {
+        router.post(
+            `/notifications/${item.id}/read`,
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => router.visit(item.href || '/dashboard'),
+            },
+        );
+        return;
+    }
+
+    router.visit(item.href || '/dashboard');
+}
+
 function markAllRead() {
-    notifications.value = notifications.value.map((item) => ({
-        ...item,
-        read: true,
-    }));
+    router.post(
+        '/notifications/read-all',
+        {},
+        {
+            preserveScroll: true,
+            preserveState: true,
+        },
+    );
 }
 </script>
 
@@ -88,20 +112,20 @@ function markAllRead() {
             <button
                 type="button"
                 class="relative inline-flex size-9 items-center justify-center rounded-lg border border-border/70 bg-card text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-                aria-label="Notifications"
+                aria-label="Pemberitahuan"
             >
                 <Bell class="size-4" />
                 <span
                     v-if="unreadCount > 0"
-                    class="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-rose-500 text-[9px] font-bold text-white ring-2 ring-background"
+                    class="absolute -top-1 -right-1 flex min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white ring-2 ring-background"
                 >
-                    {{ unreadCount }}
+                    {{ unreadCount > 9 ? '9+' : unreadCount }}
                 </span>
             </button>
         </DropdownMenuTrigger>
 
         <DropdownMenuContent
-            class="w-[340px] overflow-hidden p-0"
+            class="w-[360px] overflow-hidden p-0"
             align="end"
             :side-offset="8"
         >
@@ -109,11 +133,9 @@ function markAllRead() {
                 class="flex items-center justify-between border-b border-border/70 px-4 py-3"
             >
                 <div>
-                    <p class="text-sm font-semibold">Notifications</p>
+                    <p class="text-sm font-semibold">Pemberitahuan</p>
                     <p class="text-xs text-muted-foreground">
-                        {{ unreadCount }} unread message{{
-                            unreadCount === 1 ? '' : 's'
-                        }}
+                        {{ unreadCount }} belum dibaca
                     </p>
                 </div>
                 <button
@@ -122,26 +144,35 @@ function markAllRead() {
                     class="text-xs font-medium text-primary hover:underline"
                     @click="markAllRead"
                 >
-                    Mark all read
+                    Tandai semua dibaca
                 </button>
             </div>
 
-            <div class="max-h-[320px] overflow-y-auto py-1">
+            <div class="max-h-[340px] overflow-y-auto py-1">
+                <div
+                    v-if="items.length === 0"
+                    class="px-4 py-8 text-center text-xs text-muted-foreground"
+                >
+                    Belum ada pemberitahuan terbaru.
+                </div>
+
                 <DropdownMenuItem
-                    v-for="notification in notifications"
+                    v-for="notification in items"
                     :key="notification.id"
                     as-child
                 >
-                    <Link
-                        :href="notification.href"
-                        class="flex cursor-pointer items-start gap-3 px-4 py-3"
+                    <button
+                        type="button"
+                        class="flex w-full cursor-pointer items-start gap-3 px-4 py-3 text-left"
+                        :class="{ 'bg-muted/25': !notification.read }"
+                        @click="openNotification(notification)"
                     >
                         <span
                             class="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg"
-                            :class="notification.tone"
+                            :class="toneFor(notification.category)"
                         >
                             <component
-                                :is="notification.icon"
+                                :is="iconFor(notification.category)"
                                 class="size-4"
                             />
                         </span>
@@ -152,21 +183,21 @@ function markAllRead() {
                                 </span>
                                 <span
                                     v-if="!notification.read"
-                                    class="size-1.5 shrink-0 rounded-full bg-primary"
+                                    class="size-1.5 shrink-0 rounded-full bg-rose-500"
                                 />
                             </span>
                             <span
-                                class="mt-0.5 block truncate text-xs text-muted-foreground"
+                                class="mt-0.5 line-clamp-2 block text-xs text-muted-foreground"
                             >
                                 {{ notification.description }}
                             </span>
                             <span
-                                class="mt-1 block text-[11px] text-muted-foreground/70"
+                                class="mt-1 block text-[11px] text-muted-foreground/75"
                             >
                                 {{ notification.time }}
                             </span>
                         </span>
-                    </Link>
+                    </button>
                 </DropdownMenuItem>
             </div>
 
@@ -175,7 +206,7 @@ function markAllRead() {
                 href="/dashboard"
                 class="block px-4 py-2.5 text-center text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
-                View all activity
+                Buka Dashboard Utama
             </Link>
         </DropdownMenuContent>
     </DropdownMenu>

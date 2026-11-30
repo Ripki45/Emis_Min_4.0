@@ -9,6 +9,7 @@ use App\Models\PmbRegistration;
 use App\Models\PmbRegistrationType;
 use App\Models\PmbSetting;
 use App\Models\User;
+use App\Services\ActivityNotificationService;
 use App\Services\PmbRegistrationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -135,6 +136,14 @@ class SchoolPortalController extends Controller
         }
 
         $result = $service->createWithParentAccount($data, $user->id);
+        $reg = $result['registration'];
+
+        app(ActivityNotificationService::class)->notifySuperadmins(
+            'school_registration',
+            "Pendaftaran dari {$school->nama_sekolah}",
+            "{$reg->nama} ({$reg->no_pendaftaran}) didaftarkan oleh admin sekolah asal.",
+            '/pmb/admin/calon-siswa?search=' . urlencode($reg->no_pendaftaran),
+        );
 
         return back()
             ->with('pmb_school_account_notice', [
@@ -351,6 +360,14 @@ class SchoolPortalController extends Controller
         }
 
         $registration->update($payload);
+
+        $schoolName = $registration->masterSchool?->nama_sekolah ?? $registration->asal_sekolah ?? 'Sekolah Asal';
+        app(ActivityNotificationService::class)->notifySuperadmins(
+            'school_registration',
+            "Update Biodata oleh {$schoolName}",
+            "{$registration->nama} ({$registration->no_pendaftaran}) · Kelengkapan {$registration->emis_completion_percent}%",
+            '/pmb/admin/calon-siswa?search=' . urlencode($registration->no_pendaftaran),
+        );
 
         return redirect()
             ->route('pmb.school.dashboard')

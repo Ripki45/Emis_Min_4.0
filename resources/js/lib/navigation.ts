@@ -84,19 +84,29 @@ export const navGroups: NavGroup[] = [
         label: "PMB Madrasah",
         items: [
             {
+                title: "Data Calon Siswa",
+                href: "/pmb/admin/calon-siswa",
+                icon: Users,
+            },
+            {
+                title: "Sorting Perkelas & EMIS",
+                href: "/pmb/admin/sorting-kelas",
+                icon: Layers,
+            },
+            {
                 title: "Master Sekolah & Jenis",
                 href: "/pmb/admin/master-sekolah",
                 icon: Building2,
             },
             {
-                title: "Manajemen Akun",
-                href: "/pmb/admin/akun",
-                icon: ShieldCheck,
-            },
-            {
                 title: "Tampilan Depan PMB",
                 href: "/pmb/admin/tampilan-depan",
                 icon: Layers,
+            },
+            {
+                title: "Manajemen Akun",
+                href: "/pmb/admin/akun",
+                icon: ShieldCheck,
             },
         ],
     },

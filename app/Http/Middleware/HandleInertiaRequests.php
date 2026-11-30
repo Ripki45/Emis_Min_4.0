@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use Illuminate\Http\Request;
+use Illuminate\Notifications\DatabaseNotification;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -43,6 +44,31 @@ class HandleInertiaRequests extends Middleware
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'madrasah' => fn () => \App\Models\MadrasahProfile::first(),
+            'notifications' => function () use ($request) {
+                $user = $request->user();
+                if (! $user) {
+                    return ['unread_count' => 0, 'items' => []];
+                }
+
+                return [
+                    'unread_count' => $user->unreadNotifications()->count(),
+                    'items' => $user->notifications()
+                        ->latest()
+                        ->take(15)
+                        ->get()
+                        ->map(fn (DatabaseNotification $item) => [
+                            'id' => $item->id,
+                            'category' => (string) ($item->data['category'] ?? 'system_update'),
+                            'title' => (string) ($item->data['title'] ?? 'Pembaruan Sistem'),
+                            'description' => (string) ($item->data['description'] ?? ''),
+                            'href' => (string) ($item->data['href'] ?? '/dashboard'),
+                            'time' => $item->created_at?->locale('id')->diffForHumans() ?? '',
+                            'read' => $item->read_at !== null,
+                        ])
+                        ->values()
+                        ->all(),
+                ];
+            },
         ];
     }
 }

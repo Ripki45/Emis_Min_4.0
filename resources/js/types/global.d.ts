@@ -14,12 +14,26 @@ declare module 'vite/client' {
     }
 }
 
+export type HeaderNotificationItem = {
+    id: string;
+    category: string;
+    title: string;
+    description: string;
+    href: string;
+    time: string;
+    read: boolean;
+};
+
 declare module '@inertiajs/core' {
     export interface InertiaConfig {
         sharedPageProps: {
             name: string;
             auth: Auth;
             sidebarOpen: boolean;
+            notifications?: {
+                unread_count: number;
+                items: HeaderNotificationItem[];
+            };
             [key: string]: unknown;
         };
     }

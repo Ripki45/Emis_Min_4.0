@@ -5,17 +5,29 @@ import {
     Camera,
     ChevronLeft,
     ChevronRight,
+    Copy,
+    Eye,
+    FileText,
     Save,
     Trash2,
 } from "@lucide/vue";
 import { computed, onUnmounted, ref } from "vue";
 import { toast } from "vue-sonner";
 import PageHeader from "@/components/PageHeader.vue";
-import type { RombelOption, StudentItem } from "@/types/emis";
+import RegionSelector from "@/components/pmb/RegionSelector.vue";
+import SelectOrCustom from "@/components/pmb/SelectOrCustom.vue";
+import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog";
+import type { RombelOption, SchoolOption, StudentItem } from "@/types/emis";
 
 const props = defineProps<{
     student: StudentItem | null;
     rombels: RombelOption[];
+    schools: SchoolOption[];
     initialJenisPendaftaran: string;
     initialStep: number;
 }>();
@@ -35,115 +47,344 @@ defineOptions({
 const currentStep = ref(props.initialStep || 1);
 
 const steps = [
-    { id: 1, label: "1. Identitas & Foto" },
-    { id: 2, label: "2. Rombel MI & Asal RA/TK" },
-    { id: 3, label: "3. Alamat & Pesantren" },
+    { id: 1, label: "1. Foto, Berkas & Identitas" },
+    { id: 2, label: "2. Rombel MI & Asal Sekolah" },
+    { id: 3, label: "3. Domisili & Pesantren" },
     { id: 4, label: "4. Orang Tua & Wali" },
     { id: 5, label: "5. Bantuan & Kesehatan" },
     { id: 6, label: "6. Keluar & Ijazah MI" },
 ];
 
-const defaultRombel = props.student?.rombel ?? props.rombels[0]?.kode ?? "1-A";
+const citaCitaOptions = [
+    "Guru / Ustadz",
+    "Dokter / Tenaga Medis",
+    "TNI / Polri",
+    "Pengusaha / Wiraswasta",
+    "PNS / ASN",
+    "Ilmuwan / Peneliti",
+    "Arsitek / Insinyur",
+    "Pilot",
+    "Atlet",
+    "Seniman / Desainer",
+];
+const hobiOptions = [
+    "Membaca",
+    "Olahraga",
+    "Menggambar / Melukis",
+    "Menulis",
+    "Menyanyi / Musik",
+    "Menghafal Al-Quran",
+    "Berenang",
+    "Sepak Bola / Futsal",
+    "Pramuka / Petualangan",
+];
+const pendidikanOptions = [
+    "Tidak Sekolah",
+    "SD/Sederajat",
+    "SLTP/Sederajat",
+    "SMA/Sederajat",
+    "SLTA/Sederajat",
+    "Diploma 1",
+    "Diploma 2",
+    "Diploma 3",
+    "Diploma 4",
+    "Strata 1",
+    "Strata 2",
+    "Strata 3",
+];
+const pekerjaanOptions = [
+    "Tidak Bekerja",
+    "Ibu Rumah Tangga",
+    "Petani/Peternak",
+    "Petani / Peternak",
+    "Buruh Harian Lepas",
+    "Wiraswasta / Pedagang",
+    "Karyawan Swasta",
+    "PNS / ASN / PPPK",
+    "TNI / Polri",
+    "Guru / Dosen / Ustadz",
+    "Nelayan",
+    "Sopir / Ojek / Kurir",
+    "Tenaga Medis",
+    "Pensiunan",
+];
+const penghasilanOptions = [
+    "Tidak Berpenghasilan",
+    "Kurang dari Rp 500.000",
+    "Rp 500.000 - Rp 999.999",
+    "Rp 1.000.000 - Rp 1.999.999",
+    "Rp 2.000.000 - Rp 4.999.999",
+    "Lebih dari Rp 5.000.000",
+    "Lebih dari Rp 10.000.000",
+];
+const bankOptions = [
+    "BRI (Bank Rakyat Indonesia)",
+    "BNI (Bank Negara Indonesia)",
+    "Bank Mandiri",
+    "BSI (Bank Syariah Indonesia)",
+    "BTN (Bank Tabungan Negara)",
+    "Bank BJB (Bank Jabar Banten)",
+    "BCA (Bank Central Asia)",
+    "Bank Muamalat",
+    "CIMB Niaga",
+    "Bank Danamon",
+];
+const disabilitasOptions = [
+    "Tuna Netra",
+    "Tuna Rungu",
+    "Tuna Wicara",
+    "Tuna Daksa",
+    "Tuna Grahita",
+    "Tuna Laras",
+    "Autis",
+    "ADHD / Hiperaktif",
+    "Kesulitan Belajar",
+    "Slow Learner",
+];
+const jarakOptions = [
+    "Kurang dari 1 km",
+    "Kurang dari 5 km",
+    "1 - 3 km",
+    "3 - 5 km",
+    "5 - 10 km",
+    "Lebih dari 10 km",
+];
+const transportasiOptions = [
+    "Jalan Kaki",
+    "Sepeda",
+    "Sepeda Motor / Antar Jemput",
+    "Angkutan Umum",
+    "Ojek",
+    "Kendaraan Pribadi",
+];
+const waktuTempuhOptions = [
+    "1 - 10 Menit",
+    "10 - 19 Menit",
+    "20 - 29 Menit",
+    "30 - 59 Menit",
+    "Lebih dari 1 Jam",
+];
+
+function splitLegacyTtl(ttl: string | null | undefined): {
+    tempat: string;
+    tgl: string;
+} {
+    if (!ttl) return { tempat: "", tgl: "" };
+    const match = ttl.match(/^(.*?)[,\s]+(\d{4}-\d{2}-\d{2})$/);
+    if (match) {
+        return { tempat: match[1].trim(), tgl: match[2] };
+    }
+    return { tempat: ttl.trim(), tgl: "" };
+}
+
+const s = props.student;
+const parsedAyahTtl = splitLegacyTtl(s?.ayah_ttl);
+const parsedIbuTtl = splitLegacyTtl(s?.ibu_ttl);
+const defaultRombel = s?.rombel ?? props.rombels[0]?.kode ?? "1-A";
+const initialTempatTinggal =
+    s?.tempat_tinggal === "Wali"
+        ? "Bersama Wali"
+        : (s?.tempat_tinggal ?? "Bersama Orang Tua");
+const initialHasDisability =
+    s?.status_disabilitas === "Ya" ||
+    (Boolean(s?.disabilitas) && s?.disabilitas !== "Tidak Ada");
 
 const form = useForm({
     _method: isEdit.value ? "PUT" : "POST",
 
-    // Step 1
+    // Step 1: Foto, Berkas & Identitas
     foto: null as File | null,
     remove_foto: false,
-    nama: props.student?.nama ?? "",
-    jk: props.student?.jk ?? "L",
-    nisn: props.student?.nisn ?? "",
-    nik: props.student?.nik ?? "",
-    no_kk: props.student?.no_kk ?? "",
-    nis_lokal: props.student?.nis_lokal ?? "",
-    tempat_lahir: props.student?.tempat_lahir ?? "",
-    tgl_lahir: props.student?.tgl_lahir ?? "",
-    agama: props.student?.agama ?? "Islam",
-    kewarganegaraan: props.student?.kewarganegaraan ?? "WNI",
-    anak_ke: props.student?.anak_ke ?? 1,
-    jml_saudara: props.student?.jml_saudara ?? 0,
-    hp_siswa: props.student?.hp_siswa ?? "",
-    cita_cita: props.student?.cita_cita ?? "",
-    hobi: props.student?.hobi ?? "",
+    file_kk: null as File | null,
+    file_ijazah_ra: null as File | null,
+    file_akta: null as File | null,
+    file_kip: null as File | null,
+    file_pkh: null as File | null,
+    file_kks: null as File | null,
 
-    // Step 2
-    tingkat: props.student?.tingkat ?? "1",
+    nama: s?.nama ?? "",
+    jk: s?.jk ?? "L",
+    nisn: s?.nisn ?? "",
+    nik: s?.nik ?? "",
+    no_kk: s?.no_kk ?? "",
+    nis_lokal: s?.nis_lokal ?? "",
+    tempat_lahir: s?.tempat_lahir ?? "",
+    tgl_lahir: s?.tgl_lahir ?? "",
+    agama: s?.agama ?? "Islam",
+    kewarganegaraan: s?.kewarganegaraan ?? "WNI",
+    asal_negara: s?.asal_negara ?? "",
+    anak_ke: s?.anak_ke ?? 1,
+    jml_saudara: s?.jml_saudara ?? 0,
+    hp_siswa: s?.hp_siswa ?? "",
+    cita_cita: s?.cita_cita ?? "",
+    hobi: s?.hobi ?? "",
+    provinsi: s?.provinsi ?? "JAWA BARAT",
+    kabupaten: s?.kabupaten ?? "KABUPATEN CIAMIS",
+    kecamatan: s?.kecamatan ?? "PANJALU",
+    desa: s?.desa ?? "MAPARAH",
+    dusun: s?.dusun ?? "",
+    alamat_jalan: s?.alamat_jalan ?? "",
+    rt: s?.rt ?? "",
+    rw: s?.rw ?? "",
+    kode_pos: s?.kode_pos ?? "46264",
+
+    // Step 2: Rombel MI & Asal Sekolah
+    tingkat: s?.tingkat ?? "1",
     rombel: defaultRombel,
-    rombel_masuk: props.student?.rombel_masuk ?? defaultRombel,
-    tgl_masuk: props.student?.tgl_masuk ?? "",
-    jenis_pendaftaran:
-        props.student?.jenis_pendaftaran ?? props.initialJenisPendaftaran,
-    status_siswa: props.student?.status_siswa ?? "Aktif",
-    asal_sekolah: props.student?.asal_sekolah ?? "",
-    npsn_asal: props.student?.npsn_asal ?? "",
-    no_ijazah_asal: props.student?.no_ijazah_asal ?? "",
-    no_un_sebelumnya: props.student?.no_un_sebelumnya ?? "",
+    rombel_masuk: s?.rombel_masuk ?? defaultRombel,
+    tgl_masuk: s?.tgl_masuk ?? "",
+    jenis_pendaftaran: s?.jenis_pendaftaran ?? props.initialJenisPendaftaran,
+    status_siswa: s?.status_siswa ?? "Aktif",
+    master_school_id: s?.master_school_id ?? ("" as number | ""),
+    asal_sekolah: s?.asal_sekolah ?? "",
+    npsn_asal: s?.npsn_asal ?? "",
+    no_ijazah_asal: s?.no_ijazah_asal ?? "",
+    no_un_sebelumnya: s?.no_un_sebelumnya ?? "",
 
-    // Step 3
-    tempat_tinggal: props.student?.tempat_tinggal ?? "Bersama Orang Tua",
-    nama_pondok: props.student?.nama_pondok ?? "",
-    nsp_pesantren: props.student?.nsp_pesantren ?? "",
-    alamat_jalan: props.student?.alamat_jalan ?? "",
-    rt: props.student?.rt ?? "",
-    rw: props.student?.rw ?? "",
-    desa: props.student?.desa ?? "Maparah",
-    kecamatan: props.student?.kecamatan ?? "Panjalu",
-    kabupaten: props.student?.kabupaten ?? "Kab. Ciamis",
-    provinsi: props.student?.provinsi ?? "Jawa Barat",
-    kode_pos: props.student?.kode_pos ?? "46264",
-    jarak: props.student?.jarak ?? "Kurang dari 5 km",
-    transportasi: props.student?.transportasi ?? "Jalan Kaki",
-    waktu_tempuh: props.student?.waktu_tempuh ?? "1 - 10 Menit",
+    // Step 3: Domisili, Pesantren & Transportasi
+    tempat_tinggal: initialTempatTinggal,
+    nama_pondok: s?.nama_pondok ?? "",
+    nsp_pesantren: s?.nsp_pesantren ?? "",
+    tinggal_provinsi: s?.tinggal_provinsi ?? "",
+    tinggal_kabupaten: s?.tinggal_kabupaten ?? "",
+    tinggal_kecamatan: s?.tinggal_kecamatan ?? "",
+    tinggal_desa: s?.tinggal_desa ?? "",
+    tinggal_dusun: s?.tinggal_dusun ?? "",
+    tinggal_alamat: s?.tinggal_alamat ?? "",
+    tinggal_rt: s?.tinggal_rt ?? "",
+    tinggal_rw: s?.tinggal_rw ?? "",
+    jarak: s?.jarak ?? "Kurang dari 5 km",
+    transportasi: s?.transportasi ?? "Jalan Kaki",
+    waktu_tempuh: s?.waktu_tempuh ?? "1 - 10 Menit",
 
-    // Step 4
-    ayah_nama: props.student?.ayah_nama ?? "",
-    ayah_status: props.student?.ayah_status ?? "Masih Hidup",
-    ayah_nik: props.student?.ayah_nik ?? "",
-    ayah_ttl: props.student?.ayah_ttl ?? "",
-    ayah_pendidikan: props.student?.ayah_pendidikan ?? "SMA/Sederajat",
-    ayah_pekerjaan: props.student?.ayah_pekerjaan ?? "Petani/Peternak",
+    // Step 4: Orang Tua & Wali
+    ayah_hubungan: s?.ayah_hubungan ?? "Ayah Kandung",
+    ayah_nama: s?.ayah_nama ?? "",
+    ayah_status: s?.ayah_status ?? "Masih Hidup",
+    ayah_nik: s?.ayah_nik ?? "",
+    ayah_tempat_lahir: s?.ayah_tempat_lahir ?? parsedAyahTtl.tempat,
+    ayah_tgl_lahir: s?.ayah_tgl_lahir ?? parsedAyahTtl.tgl,
+    ayah_ttl: s?.ayah_ttl ?? "",
+    ayah_pendidikan: s?.ayah_pendidikan ?? "SMA/Sederajat",
+    ayah_pekerjaan: s?.ayah_pekerjaan ?? "Petani/Peternak",
     ayah_penghasilan:
-        props.student?.ayah_penghasilan ?? "Rp 1.000.000 - Rp 1.999.999",
-    ibu_nama: props.student?.ibu_nama ?? "",
-    ibu_status: props.student?.ibu_status ?? "Masih Hidup",
-    ibu_nik: props.student?.ibu_nik ?? "",
-    ibu_ttl: props.student?.ibu_ttl ?? "",
-    ibu_pendidikan: props.student?.ibu_pendidikan ?? "SMA/Sederajat",
-    ibu_pekerjaan: props.student?.ibu_pekerjaan ?? "Ibu Rumah Tangga",
-    ibu_penghasilan: props.student?.ibu_penghasilan ?? "Tidak Berpenghasilan",
-    ortu_hp: props.student?.ortu_hp ?? "",
-    wali_nama: props.student?.wali_nama ?? "",
-    wali_nik: props.student?.wali_nik ?? "",
-    wali_pekerjaan: props.student?.wali_pekerjaan ?? "",
-    wali_penghasilan: props.student?.wali_penghasilan ?? "",
-    wali_hubungan: props.student?.wali_hubungan ?? "",
-    wali_hp: props.student?.wali_hp ?? "",
+        s?.ayah_penghasilan ?? "Rp 1.000.000 - Rp 1.999.999",
+    ayah_hp: s?.ayah_hp ?? s?.ortu_hp ?? "",
 
-    // Step 5
-    status_pip: props.student?.status_pip ?? "Tidak",
-    no_kip: props.student?.no_kip ?? "",
-    rek_pip: props.student?.rek_pip ?? "",
-    nama_rek_pip: props.student?.nama_rek_pip ?? "",
-    status_pkh: props.student?.status_pkh ?? "Tidak",
-    no_pkh: props.student?.no_pkh ?? "",
-    status_kks: props.student?.status_kks ?? "Tidak",
-    no_kks: props.student?.no_kks ?? "",
-    tb: props.student?.tb ?? ("" as number | ""),
-    bb: props.student?.bb ?? ("" as number | ""),
-    lingkar_kepala: props.student?.lingkar_kepala ?? ("" as number | ""),
-    gol_darah: props.student?.gol_darah ?? "Tidak Tahu",
-    disabilitas: props.student?.disabilitas ?? "Tidak Ada",
+    ibu_hubungan: s?.ibu_hubungan ?? "Ibu Kandung",
+    ibu_nama: s?.ibu_nama ?? "",
+    ibu_status: s?.ibu_status ?? "Masih Hidup",
+    ibu_nik: s?.ibu_nik ?? "",
+    ibu_tempat_lahir: s?.ibu_tempat_lahir ?? parsedIbuTtl.tempat,
+    ibu_tgl_lahir: s?.ibu_tgl_lahir ?? parsedIbuTtl.tgl,
+    ibu_ttl: s?.ibu_ttl ?? "",
+    ibu_pendidikan: s?.ibu_pendidikan ?? "SMA/Sederajat",
+    ibu_pekerjaan: s?.ibu_pekerjaan ?? "Ibu Rumah Tangga",
+    ibu_penghasilan: s?.ibu_penghasilan ?? "Tidak Berpenghasilan",
+    ibu_hp: s?.ibu_hp ?? "",
+    ortu_hp: s?.ortu_hp ?? "",
 
-    // Step 6
-    keluar_dari_madrasah: props.student?.keluar_dari_madrasah ?? "Masih Aktif",
-    tgl_keluar: props.student?.tgl_keluar ?? "",
-    no_seri_ijazah_madrasah: props.student?.no_seri_ijazah_madrasah ?? "",
-    sekolah_tujuan: props.student?.sekolah_tujuan ?? "",
-    keterangan_keluar: props.student?.keterangan_keluar ?? "",
+    wali_nama: s?.wali_nama ?? "",
+    wali_nik: s?.wali_nik ?? "",
+    wali_tempat_lahir: s?.wali_tempat_lahir ?? "",
+    wali_tgl_lahir: s?.wali_tgl_lahir ?? "",
+    wali_pendidikan: s?.wali_pendidikan ?? "",
+    wali_pekerjaan: s?.wali_pekerjaan ?? "",
+    wali_penghasilan: s?.wali_penghasilan ?? "",
+    wali_hubungan: s?.wali_hubungan ?? "",
+    wali_hp: s?.wali_hp ?? "",
+
+    // Step 5: Bantuan & Kesehatan
+    status_pip: s?.status_pip ?? "Tidak",
+    no_kip: s?.no_kip ?? "",
+    bank_pip: s?.bank_pip ?? "",
+    rek_pip: s?.rek_pip ?? "",
+    nama_rek_pip: s?.nama_rek_pip ?? "",
+    status_pkh: s?.status_pkh ?? "Tidak",
+    no_pkh: s?.no_pkh ?? "",
+    bank_pkh: s?.bank_pkh ?? "",
+    rek_pkh: s?.rek_pkh ?? "",
+    nama_rek_pkh: s?.nama_rek_pkh ?? "",
+    status_kks: s?.status_kks ?? "Tidak",
+    no_kks: s?.no_kks ?? "",
+    bank_kks: s?.bank_kks ?? "",
+    rek_kks: s?.rek_kks ?? "",
+    nama_rek_kks: s?.nama_rek_kks ?? "",
+    tb: s?.tb ?? ("" as number | ""),
+    bb: s?.bb ?? ("" as number | ""),
+    lingkar_kepala: s?.lingkar_kepala ?? ("" as number | ""),
+    gol_darah: s?.gol_darah ?? "Tidak Tahu",
+    status_disabilitas: initialHasDisability ? "Ya" : "Tidak",
+    disabilitas:
+        s?.disabilitas && s.disabilitas !== "Tidak Ada" ? s.disabilitas : "",
+    disabilitas_keterangan: s?.disabilitas_keterangan ?? "",
+
+    // Step 6: Keluar & Ijazah MI
+    keluar_dari_madrasah: s?.keluar_dari_madrasah ?? "Masih Aktif",
+    tgl_keluar: s?.tgl_keluar ?? "",
+    no_seri_ijazah_madrasah: s?.no_seri_ijazah_madrasah ?? "",
+    sekolah_tujuan: s?.sekolah_tujuan ?? "",
+    keterangan_keluar: s?.keterangan_keluar ?? "",
 });
 
-const fotoPreview = ref<string | null>(props.student?.foto_url ?? null);
+type DocField =
+    | "foto"
+    | "file_kk"
+    | "file_ijazah_ra"
+    | "file_akta"
+    | "file_kip"
+    | "file_pkh"
+    | "file_kks";
+
+const previews = ref<Record<DocField, { url: string | null; isPdf: boolean }>>({
+    foto: { url: s?.foto_url ?? null, isPdf: false },
+    file_kk: {
+        url: s?.file_kk_url ?? null,
+        isPdf: Boolean(s?.file_kk_url?.toLowerCase().endsWith(".pdf")),
+    },
+    file_ijazah_ra: {
+        url: s?.file_ijazah_ra_url ?? null,
+        isPdf: Boolean(s?.file_ijazah_ra_url?.toLowerCase().endsWith(".pdf")),
+    },
+    file_akta: {
+        url: s?.file_akta_url ?? null,
+        isPdf: Boolean(s?.file_akta_url?.toLowerCase().endsWith(".pdf")),
+    },
+    file_kip: {
+        url: s?.file_kip_url ?? null,
+        isPdf: Boolean(s?.file_kip_url?.toLowerCase().endsWith(".pdf")),
+    },
+    file_pkh: {
+        url: s?.file_pkh_url ?? null,
+        isPdf: Boolean(s?.file_pkh_url?.toLowerCase().endsWith(".pdf")),
+    },
+    file_kks: {
+        url: s?.file_kks_url ?? null,
+        isPdf: Boolean(s?.file_kks_url?.toLowerCase().endsWith(".pdf")),
+    },
+});
+
+const docCards: Array<{ field: Exclude<DocField, "foto">; label: string }> = [
+    { field: "file_kk", label: "Scan Kartu Keluarga (KK)" },
+    { field: "file_ijazah_ra", label: "Scan Ijazah / SKL RA / TK" },
+    { field: "file_akta", label: "Scan Akta Kelahiran" },
+    { field: "file_kip", label: "Kartu PIP / KIP" },
+    { field: "file_pkh", label: "Kartu PKH" },
+    { field: "file_kks", label: "Kartu KKS" },
+];
+
+const previewModal = ref<{
+    open: boolean;
+    title: string;
+    url: string | null;
+    isPdf: boolean;
+}>({
+    open: false,
+    title: "",
+    url: null,
+    isPdf: false,
+});
+
 const objectUrls: string[] = [];
 
 const matchingRombels = computed(() =>
@@ -154,23 +395,40 @@ const otherRombels = computed(() =>
     props.rombels.filter((r) => r.tingkat !== form.tingkat),
 );
 
-function handleFotoChange(event: Event) {
+const canCopyAddressFromStep1 = computed(() =>
+    ["Bersama Orang Tua", "Bersama Wali"].includes(form.tempat_tinggal),
+);
+
+function handleFileChange(field: DocField, event: Event) {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
 
     const url = URL.createObjectURL(file);
     objectUrls.push(url);
-    form.foto = file;
-    form.remove_foto = false;
-    fotoPreview.value = url;
+    form[field] = file;
+    if (field === "foto") {
+        form.remove_foto = false;
+    }
+    previews.value[field] = { url, isPdf: file.type === "application/pdf" };
     input.value = "";
 }
 
 function removeFoto() {
     form.foto = null;
     form.remove_foto = true;
-    fotoPreview.value = null;
+    previews.value.foto = { url: null, isPdf: false };
+}
+
+function openPreview(field: DocField, title: string) {
+    const item = previews.value[field];
+    if (!item.url) return;
+    previewModal.value = {
+        open: true,
+        title,
+        url: item.url,
+        isPdf: item.isPdf,
+    };
 }
 
 function onTingkatChange() {
@@ -187,6 +445,28 @@ function onRombelChange() {
     }
 }
 
+function onMasterSchoolChange() {
+    const selected = props.schools.find(
+        (item) => Number(item.id) === Number(form.master_school_id),
+    );
+    if (selected) {
+        form.asal_sekolah = selected.nama_sekolah;
+        form.npsn_asal = selected.npsn ?? "";
+    }
+}
+
+function copyAddressFromStep1() {
+    form.tinggal_provinsi = form.provinsi;
+    form.tinggal_kabupaten = form.kabupaten;
+    form.tinggal_kecamatan = form.kecamatan;
+    form.tinggal_desa = form.desa;
+    form.tinggal_dusun = form.dusun;
+    form.tinggal_alamat = form.alamat_jalan;
+    form.tinggal_rt = form.rt;
+    form.tinggal_rw = form.rw;
+    toast.success("Alamat domisili disalin dari Alamat Identitas (Step 1).");
+}
+
 function syncKeluarKeStatus() {
     const alasan = form.keluar_dari_madrasah;
     if (alasan === "Masih Aktif") form.status_siswa = "Aktif";
@@ -197,17 +477,86 @@ function syncKeluarKeStatus() {
 
 function jumpToFirstErrorStep(errors: Record<string, string>) {
     const keys = Object.keys(errors);
-    const step1 = ["foto", "nama", "nisn", "nik", "no_kk", "jk", "tgl_lahir"];
+    const step1 = [
+        "foto",
+        "file_kk",
+        "file_ijazah_ra",
+        "file_akta",
+        "file_kip",
+        "file_pkh",
+        "file_kks",
+        "nama",
+        "nisn",
+        "nik",
+        "no_kk",
+        "nis_lokal",
+        "jk",
+        "tempat_lahir",
+        "tgl_lahir",
+        "agama",
+        "kewarganegaraan",
+        "asal_negara",
+        "provinsi",
+        "kabupaten",
+        "kecamatan",
+        "desa",
+        "dusun",
+        "alamat_jalan",
+        "kode_pos",
+    ];
     const step2 = [
         "tingkat",
         "rombel",
+        "rombel_masuk",
         "status_siswa",
         "tgl_masuk",
         "jenis_pendaftaran",
+        "master_school_id",
+        "asal_sekolah",
+        "npsn_asal",
+        "no_ijazah_asal",
+        "no_un_sebelumnya",
     ];
-    const step3 = ["alamat_jalan", "desa", "kecamatan", "kode_pos"];
-    const step4 = ["ayah_nama", "ayah_nik", "ibu_nama", "ibu_nik", "wali_nik"];
-    const step5 = ["status_pip", "tb", "bb", "lingkar_kepala"];
+    const step3 = [
+        "tempat_tinggal",
+        "nama_pondok",
+        "nsp_pesantren",
+        "tinggal_provinsi",
+        "tinggal_kabupaten",
+        "tinggal_kecamatan",
+        "tinggal_desa",
+        "tinggal_dusun",
+        "tinggal_alamat",
+        "jarak",
+        "transportasi",
+        "waktu_tempuh",
+    ];
+    const step4 = [
+        "ayah_nama",
+        "ayah_nik",
+        "ayah_hp",
+        "ibu_nama",
+        "ibu_nik",
+        "ibu_hp",
+        "ortu_hp",
+        "wali_nama",
+        "wali_nik",
+        "wali_hp",
+    ];
+    const step5 = [
+        "status_pip",
+        "no_kip",
+        "bank_pip",
+        "rek_pip",
+        "status_pkh",
+        "no_pkh",
+        "status_kks",
+        "no_kks",
+        "tb",
+        "bb",
+        "lingkar_kepala",
+        "disabilitas",
+    ];
 
     if (keys.some((k) => step1.includes(k))) currentStep.value = 1;
     else if (keys.some((k) => step2.includes(k))) currentStep.value = 2;
@@ -218,6 +567,10 @@ function jumpToFirstErrorStep(errors: Record<string, string>) {
 }
 
 function submitForm() {
+    if (!form.ortu_hp) {
+        form.ortu_hp = form.ayah_hp || form.ibu_hp || form.wali_hp || "";
+    }
+
     const url =
         isEdit.value && props.student
             ? `/emis/siswa/${props.student.id}`
@@ -262,7 +615,7 @@ onUnmounted(() => {
                     ? `Edit Data Siswa MI: ${student?.nama}`
                     : 'Formulir Tambah Siswa MI (EMIS 4.0)'
             "
-            description="Isi 6 bagian atribut lengkap EMIS 4.0 khusus tingkat Madrasah Ibtidaiyah."
+            description="Format isian terstandar sinkron PMB & EMIS 4.0 lengkap dengan atribut Rombel, Asal Sekolah, Wilayah, & Riwayat Ijazah MI."
         >
             <template #actions>
                 <Link href="/emis/siswa" class="chip gap-1.5">
@@ -295,14 +648,15 @@ onUnmounted(() => {
             class="surface space-y-6 p-6 text-xs"
             @submit.prevent="submitForm"
         >
-            <!-- STEP 1: IDENTITAS & PAS FOTO 3x4 -->
-            <div v-show="currentStep === 1" class="space-y-4">
+            <!-- STEP 1: FOTO, BERKAS & IDENTITAS DIRI -->
+            <div v-show="currentStep === 1" class="space-y-5">
                 <h3
                     class="border-b border-border/60 pb-2 text-sm font-bold text-emerald-700 dark:text-emerald-400"
                 >
-                    1. Identitas Diri &amp; Pas Foto 3x4
+                    1. Pas Foto 3x4, Berkas &amp; Identitas Diri Siswa
                 </h3>
 
+                <!-- Pas Foto 3x4 -->
                 <div
                     class="flex flex-col items-center gap-4 rounded-xl border border-border/60 bg-muted/30 p-4 sm:flex-row"
                 >
@@ -310,8 +664,8 @@ onUnmounted(() => {
                         class="flex h-32 w-24 shrink-0 flex-col items-center justify-center overflow-hidden rounded-lg border-2 border-dashed border-emerald-500/60 bg-card text-muted-foreground"
                     >
                         <img
-                            v-if="fotoPreview"
-                            :src="fotoPreview"
+                            v-if="previews.foto.url"
+                            :src="previews.foto.url"
                             alt="Pas Foto 3x4"
                             class="h-full w-full object-cover"
                         />
@@ -339,11 +693,20 @@ onUnmounted(() => {
                                     type="file"
                                     accept="image/*"
                                     class="hidden"
-                                    @change="handleFotoChange"
+                                    @change="handleFileChange('foto', $event)"
                                 />
                             </label>
                             <button
-                                v-if="fotoPreview"
+                                v-if="previews.foto.url"
+                                type="button"
+                                class="chip gap-1.5"
+                                @click="openPreview('foto', 'Pas Foto 3x4')"
+                            >
+                                <Eye class="size-3.5" />
+                                Preview
+                            </button>
+                            <button
+                                v-if="previews.foto.url"
                                 type="button"
                                 class="chip gap-1 text-red-600"
                                 @click="removeFoto"
@@ -358,6 +721,53 @@ onUnmounted(() => {
                     </div>
                 </div>
 
+                <!-- Berkas Pendukung (Sinkron PMB) -->
+                <details
+                    class="rounded-xl border border-border/60 bg-muted/15 p-4"
+                    :open="
+                        Boolean(
+                            previews.file_kk.url ||
+                            previews.file_ijazah_ra.url ||
+                            previews.file_akta.url,
+                        )
+                    "
+                >
+                    <summary
+                        class="cursor-pointer font-bold text-emerald-700 select-none dark:text-emerald-400"
+                    >
+                        Berkas Scan Persyaratan (KK, Akta, SKL RA, KIP/PKH/KKS)
+                        — Opsional
+                    </summary>
+                    <div class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
+                        <div
+                            v-for="doc in docCards"
+                            :key="doc.field"
+                            class="flex flex-col gap-2 rounded-xl border border-border/70 bg-card p-3"
+                        >
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="font-semibold">{{
+                                    doc.label
+                                }}</span>
+                                <button
+                                    v-if="previews[doc.field].url"
+                                    type="button"
+                                    class="chip gap-1 text-emerald-600"
+                                    @click="openPreview(doc.field, doc.label)"
+                                >
+                                    <Eye class="size-3" /> Preview
+                                </button>
+                            </div>
+                            <input
+                                type="file"
+                                accept=".jpg,.jpeg,.png,.webp,.pdf"
+                                class="text-[11px]"
+                                @change="handleFileChange(doc.field, $event)"
+                            />
+                        </div>
+                    </div>
+                </details>
+
+                <!-- Identitas Dasar -->
                 <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                     <div class="md:col-span-2">
                         <label class="mb-1.5 block font-semibold">
@@ -379,7 +789,7 @@ onUnmounted(() => {
                     </div>
                     <div>
                         <label class="mb-1.5 block font-semibold">
-                            Jenis Kelamin
+                            Jenis Kelamin <span class="text-red-500">*</span>
                         </label>
                         <select v-model="form.jk" class="field">
                             <option value="L">Laki-laki (L)</option>
@@ -395,6 +805,7 @@ onUnmounted(() => {
                             v-model="form.nisn"
                             type="text"
                             maxlength="10"
+                            placeholder="10 digit angka"
                             class="field font-mono"
                             :class="{ 'border-red-500': form.errors.nisn }"
                         />
@@ -414,6 +825,7 @@ onUnmounted(() => {
                             v-model="form.nik"
                             type="text"
                             maxlength="16"
+                            placeholder="16 digit angka"
                             class="field font-mono"
                             :class="{ 'border-red-500': form.errors.nik }"
                         />
@@ -424,28 +836,30 @@ onUnmounted(() => {
                             {{ form.errors.nik }}
                         </p>
                     </div>
-                    <div>
-                        <label class="mb-1.5 block font-semibold">
-                            No. Kartu Keluarga (KK)
-                        </label>
-                        <input
-                            v-model="form.no_kk"
-                            type="text"
-                            maxlength="16"
-                            class="field font-mono"
-                        />
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="mb-1.5 block font-semibold">
+                                No. KK (16 Digit)
+                            </label>
+                            <input
+                                v-model="form.no_kk"
+                                type="text"
+                                maxlength="16"
+                                class="field font-mono"
+                            />
+                        </div>
+                        <div>
+                            <label class="mb-1.5 block font-semibold">
+                                NIS Lokal
+                            </label>
+                            <input
+                                v-model="form.nis_lokal"
+                                type="text"
+                                class="field font-mono"
+                            />
+                        </div>
                     </div>
 
-                    <div>
-                        <label class="mb-1.5 block font-semibold">
-                            NIS Lokal Madrasah
-                        </label>
-                        <input
-                            v-model="form.nis_lokal"
-                            type="text"
-                            class="field font-mono"
-                        />
-                    </div>
                     <div>
                         <label class="mb-1.5 block font-semibold">
                             Tempat Lahir
@@ -466,7 +880,6 @@ onUnmounted(() => {
                             class="field"
                         />
                     </div>
-
                     <div>
                         <label class="mb-1.5 block font-semibold">Agama</label>
                         <select v-model="form.agama" class="field">
@@ -475,8 +888,10 @@ onUnmounted(() => {
                             <option value="Katolik">Katolik</option>
                             <option value="Hindu">Hindu</option>
                             <option value="Buddha">Buddha</option>
+                            <option value="Konghucu">Konghucu</option>
                         </select>
                     </div>
+
                     <div>
                         <label class="mb-1.5 block font-semibold">
                             Kewarganegaraan
@@ -486,28 +901,41 @@ onUnmounted(() => {
                             <option value="WNA">WNA</option>
                         </select>
                     </div>
-                    <div>
+                    <div v-if="form.kewarganegaraan === 'WNA'">
                         <label class="mb-1.5 block font-semibold">
-                            Anak Ke- / Jumlah Saudara
+                            Asal Negara
                         </label>
-                        <div class="grid grid-cols-2 gap-2">
+                        <input
+                            v-model="form.asal_negara"
+                            type="text"
+                            placeholder="Contoh: Malaysia"
+                            class="field"
+                        />
+                    </div>
+                    <div v-else class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="mb-1.5 block font-semibold">
+                                Anak Ke-
+                            </label>
                             <input
                                 v-model.number="form.anak_ke"
                                 type="number"
                                 min="1"
-                                placeholder="Anak ke"
                                 class="field"
                             />
+                        </div>
+                        <div>
+                            <label class="mb-1.5 block font-semibold">
+                                Jml Saudara
+                            </label>
                             <input
                                 v-model.number="form.jml_saudara"
                                 type="number"
                                 min="0"
-                                placeholder="Jml Sdr"
                                 class="field"
                             />
                         </div>
                     </div>
-
                     <div>
                         <label class="mb-1.5 block font-semibold">
                             No. HP / WhatsApp Siswa/Ortu
@@ -518,24 +946,55 @@ onUnmounted(() => {
                             class="field font-mono"
                         />
                     </div>
+
                     <div>
                         <label class="mb-1.5 block font-semibold">
                             Cita-Cita
                         </label>
-                        <input
+                        <SelectOrCustom
                             v-model="form.cita_cita"
-                            type="text"
-                            class="field"
+                            :options="citaCitaOptions"
                         />
                     </div>
                     <div>
                         <label class="mb-1.5 block font-semibold">Hobi</label>
-                        <input v-model="form.hobi" type="text" class="field" />
+                        <SelectOrCustom
+                            v-model="form.hobi"
+                            :options="hobiOptions"
+                        />
                     </div>
+                    <div>
+                        <label class="mb-1.5 block font-semibold">
+                            Kode Pos (Sesuai KK)
+                        </label>
+                        <input
+                            v-model="form.kode_pos"
+                            type="text"
+                            maxlength="10"
+                            class="field font-mono"
+                        />
+                    </div>
+                </div>
+
+                <!-- Alamat Identitas (Sesuai KK) dengan RegionSelector PMB -->
+                <div class="space-y-2 rounded-xl border border-border/60 p-4">
+                    <p class="font-bold text-emerald-700 dark:text-emerald-400">
+                        Alamat Identitas Siswa (Sesuai KK / Akta)
+                    </p>
+                    <RegionSelector
+                        v-model:provinsi="form.provinsi"
+                        v-model:kabupaten="form.kabupaten"
+                        v-model:kecamatan="form.kecamatan"
+                        v-model:desa="form.desa"
+                        v-model:dusun="form.dusun"
+                        v-model:alamat="form.alamat_jalan"
+                        v-model:rt="form.rt"
+                        v-model:rw="form.rw"
+                    />
                 </div>
             </div>
 
-            <!-- STEP 2: ROMBEL MI & ASAL RA/TK -->
+            <!-- STEP 2: ROMBEL MI & ASAL SEKOLAH -->
             <div v-show="currentStep === 2" class="space-y-4">
                 <h3
                     class="border-b border-border/60 pb-2 text-sm font-bold text-emerald-700 dark:text-emerald-400"
@@ -672,6 +1131,25 @@ onUnmounted(() => {
 
                     <div>
                         <label class="mb-1.5 block font-semibold">
+                            Sekolah Asal (Master PMB)
+                        </label>
+                        <select
+                            v-model="form.master_school_id"
+                            class="field"
+                            @change="onMasterSchoolChange"
+                        >
+                            <option value="">-- Lainnya / Input Manual --</option>
+                            <option
+                                v-for="sch in schools"
+                                :key="sch.id"
+                                :value="sch.id"
+                            >
+                                {{ sch.nama_sekolah }} ({{ sch.jenjang }})
+                            </option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="mb-1.5 block font-semibold">
                             Nama Sekolah Asal (RA / TK / PAUD)
                         </label>
                         <input
@@ -691,6 +1169,7 @@ onUnmounted(() => {
                             class="field font-mono"
                         />
                     </div>
+
                     <div>
                         <label class="mb-1.5 block font-semibold">
                             No. Surat Keterangan Lulus RA/TK
@@ -714,14 +1193,15 @@ onUnmounted(() => {
                 </div>
             </div>
 
-            <!-- STEP 3: ALAMAT & PESANTREN -->
+            <!-- STEP 3: ALAMAT DOMISILI, PESANTREN & TRANSPORTASI -->
             <div v-show="currentStep === 3" class="space-y-4">
                 <h3
                     class="border-b border-border/60 pb-2 text-sm font-bold text-emerald-700 dark:text-emerald-400"
                 >
-                    3. Alamat Tempat Tinggal &amp; Asrama Pesantren
+                    3. Alamat Tempat Tinggal (Domisili), Pesantren &amp;
+                    Transportasi
                 </h3>
-                <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div>
                         <label class="mb-1.5 block font-semibold">
                             Jenis Tempat Tinggal
@@ -733,14 +1213,36 @@ onUnmounted(() => {
                             <option value="Pondok Pesantren">
                                 Pondok Pesantren
                             </option>
-                            <option value="Wali">Wali</option>
-                            <option value="Kos/Asrama">Kos/Asrama</option>
+                            <option value="Bersama Wali">Bersama Wali</option>
+                            <option value="Kos/Asrama">Kos / Asrama</option>
                             <option value="Panti Asuhan">Panti Asuhan</option>
                         </select>
                     </div>
-                    <div>
+                    <div
+                        v-if="canCopyAddressFromStep1"
+                        class="flex items-end"
+                    >
+                        <button
+                            type="button"
+                            class="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-500/50 bg-emerald-500/10 px-4 font-bold text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300"
+                            @click="copyAddressFromStep1"
+                        >
+                            <Copy class="size-4" />
+                            Tarik Alamat dari Identitas (Step 1)
+                        </button>
+                    </div>
+                    <div
+                        v-if="
+                            [
+                                'Pondok Pesantren',
+                                'Kos/Asrama',
+                                'Panti Asuhan',
+                            ].includes(form.tempat_tinggal) ||
+                            Boolean(form.nama_pondok)
+                        "
+                    >
                         <label class="mb-1.5 block font-semibold">
-                            Nama Pondok Pesantren (Jika Mukim)
+                            Nama Pondok Pesantren / Kos / Panti
                         </label>
                         <input
                             v-model="form.nama_pondok"
@@ -748,7 +1250,12 @@ onUnmounted(() => {
                             class="field"
                         />
                     </div>
-                    <div>
+                    <div
+                        v-if="
+                            form.tempat_tinggal === 'Pondok Pesantren' ||
+                            Boolean(form.nsp_pesantren)
+                        "
+                    >
                         <label class="mb-1.5 block font-semibold">
                             NSP Pesantren
                         </label>
@@ -758,108 +1265,50 @@ onUnmounted(() => {
                             class="field font-mono"
                         />
                     </div>
+                </div>
 
-                    <div class="md:col-span-2">
-                        <label class="mb-1.5 block font-semibold">
-                            Alamat Jalan / Dusun / Kampung
-                        </label>
-                        <input
-                            v-model="form.alamat_jalan"
-                            type="text"
-                            class="field"
-                        />
-                    </div>
-                    <div class="grid grid-cols-2 gap-2">
-                        <div>
-                            <label class="mb-1.5 block font-semibold">RT</label>
-                            <input
-                                v-model="form.rt"
-                                type="text"
-                                class="field font-mono"
-                            />
-                        </div>
-                        <div>
-                            <label class="mb-1.5 block font-semibold">RW</label>
-                            <input
-                                v-model="form.rw"
-                                type="text"
-                                class="field font-mono"
-                            />
-                        </div>
-                    </div>
+                <div class="space-y-2 rounded-xl border border-border/60 p-4">
+                    <p class="font-bold text-emerald-700 dark:text-emerald-400">
+                        Alamat Domisili / Tempat Tinggal Saat Ini
+                    </p>
+                    <RegionSelector
+                        v-model:provinsi="form.tinggal_provinsi"
+                        v-model:kabupaten="form.tinggal_kabupaten"
+                        v-model:kecamatan="form.tinggal_kecamatan"
+                        v-model:desa="form.tinggal_desa"
+                        v-model:dusun="form.tinggal_dusun"
+                        v-model:alamat="form.tinggal_alamat"
+                        v-model:rt="form.tinggal_rt"
+                        v-model:rw="form.tinggal_rw"
+                    />
+                </div>
 
-                    <div>
-                        <label class="mb-1.5 block font-semibold">
-                            Kelurahan / Desa
-                        </label>
-                        <input v-model="form.desa" type="text" class="field" />
-                    </div>
-                    <div>
-                        <label class="mb-1.5 block font-semibold">
-                            Kecamatan
-                        </label>
-                        <input
-                            v-model="form.kecamatan"
-                            type="text"
-                            class="field"
-                        />
-                    </div>
-                    <div>
-                        <label class="mb-1.5 block font-semibold">
-                            Kabupaten / Kota
-                        </label>
-                        <input
-                            v-model="form.kabupaten"
-                            type="text"
-                            class="field"
-                        />
-                    </div>
-
-                    <div>
-                        <label class="mb-1.5 block font-semibold">
-                            Provinsi
-                        </label>
-                        <input
-                            v-model="form.provinsi"
-                            type="text"
-                            class="field"
-                        />
-                    </div>
-                    <div>
-                        <label class="mb-1.5 block font-semibold">
-                            Kode Pos
-                        </label>
-                        <input
-                            v-model="form.kode_pos"
-                            type="text"
-                            class="field font-mono"
-                        />
-                    </div>
+                <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                     <div>
                         <label class="mb-1.5 block font-semibold">
                             Jarak ke Madrasah
                         </label>
-                        <input v-model="form.jarak" type="text" class="field" />
+                        <SelectOrCustom
+                            v-model="form.jarak"
+                            :options="jarakOptions"
+                        />
                     </div>
-
                     <div>
                         <label class="mb-1.5 block font-semibold">
                             Moda Transportasi
                         </label>
-                        <input
+                        <SelectOrCustom
                             v-model="form.transportasi"
-                            type="text"
-                            class="field"
+                            :options="transportasiOptions"
                         />
                     </div>
                     <div>
                         <label class="mb-1.5 block font-semibold">
                             Waktu Tempuh
                         </label>
-                        <input
+                        <SelectOrCustom
                             v-model="form.waktu_tempuh"
-                            type="text"
-                            class="field"
+                            :options="waktuTempuhOptions"
                         />
                     </div>
                 </div>
@@ -872,19 +1321,35 @@ onUnmounted(() => {
                 >
                     4. Data Orang Tua Kandung &amp; Wali
                 </h3>
-                <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+
+                <!-- A. Data Ayah -->
+                <div
+                    class="grid grid-cols-1 gap-3 rounded-xl border border-border/60 p-4 md:grid-cols-3"
+                >
+                    <p
+                        class="font-bold text-emerald-700 md:col-span-3 dark:text-emerald-400"
+                    >
+                        A. Data Ayah
+                    </p>
                     <div>
-                        <label class="mb-1.5 block font-semibold">
-                            Nama Ayah Kandung
+                        <label class="mb-1 block font-semibold">Hubungan</label>
+                        <select v-model="form.ayah_hubungan" class="field">
+                            <option value="Ayah Kandung">Ayah Kandung</option>
+                            <option value="Ayah Tiri">Ayah Tiri</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="mb-1 block font-semibold">
+                            Nama Ayah
                         </label>
                         <input
                             v-model="form.ayah_nama"
                             type="text"
-                            class="field"
+                            class="field uppercase"
                         />
                     </div>
                     <div>
-                        <label class="mb-1.5 block font-semibold">
+                        <label class="mb-1 block font-semibold">
                             Status Ayah
                         </label>
                         <select v-model="form.ayah_status" class="field">
@@ -898,9 +1363,7 @@ onUnmounted(() => {
                         </select>
                     </div>
                     <div>
-                        <label class="mb-1.5 block font-semibold">
-                            NIK Ayah
-                        </label>
+                        <label class="mb-1 block font-semibold">NIK Ayah</label>
                         <input
                             v-model="form.ayah_nik"
                             type="text"
@@ -908,59 +1371,91 @@ onUnmounted(() => {
                             class="field font-mono"
                         />
                     </div>
-
                     <div>
-                        <label class="mb-1.5 block font-semibold">
-                            Tempat, Tgl Lahir Ayah
+                        <label class="mb-1 block font-semibold">
+                            Tempat Lahir Ayah
                         </label>
                         <input
-                            v-model="form.ayah_ttl"
+                            v-model="form.ayah_tempat_lahir"
                             type="text"
                             class="field"
                         />
                     </div>
                     <div>
-                        <label class="mb-1.5 block font-semibold">
+                        <label class="mb-1 block font-semibold">
+                            Tanggal Lahir Ayah
+                        </label>
+                        <input
+                            v-model="form.ayah_tgl_lahir"
+                            type="date"
+                            class="field"
+                        />
+                    </div>
+                    <div>
+                        <label class="mb-1 block font-semibold">
                             Pendidikan Ayah
                         </label>
-                        <input
+                        <SelectOrCustom
                             v-model="form.ayah_pendidikan"
-                            type="text"
-                            class="field"
+                            :options="pendidikanOptions"
                         />
                     </div>
                     <div>
-                        <label class="mb-1.5 block font-semibold">
-                            Pekerjaan &amp; Penghasilan Ayah
+                        <label class="mb-1 block font-semibold">
+                            Pekerjaan Ayah
                         </label>
-                        <div class="grid grid-cols-2 gap-2">
-                            <input
-                                v-model="form.ayah_pekerjaan"
-                                type="text"
-                                placeholder="Pekerjaan"
-                                class="field"
-                            />
-                            <input
-                                v-model="form.ayah_penghasilan"
-                                type="text"
-                                placeholder="Penghasilan"
-                                class="field"
-                            />
-                        </div>
+                        <SelectOrCustom
+                            v-model="form.ayah_pekerjaan"
+                            :options="pekerjaanOptions"
+                        />
                     </div>
-
                     <div>
-                        <label class="mb-1.5 block font-semibold">
-                            Nama Ibu Kandung
+                        <label class="mb-1 block font-semibold">
+                            Penghasilan Ayah
                         </label>
+                        <SelectOrCustom
+                            v-model="form.ayah_penghasilan"
+                            :options="penghasilanOptions"
+                        />
+                    </div>
+                    <div>
+                        <label class="mb-1 block font-semibold">
+                            No. WA / HP Ayah
+                        </label>
+                        <input
+                            v-model="form.ayah_hp"
+                            type="text"
+                            class="field font-mono"
+                        />
+                    </div>
+                </div>
+
+                <!-- B. Data Ibu -->
+                <div
+                    class="grid grid-cols-1 gap-3 rounded-xl border border-border/60 p-4 md:grid-cols-3"
+                >
+                    <p
+                        class="font-bold text-emerald-700 md:col-span-3 dark:text-emerald-400"
+                    >
+                        B. Data Ibu
+                    </p>
+                    <div>
+                        <label class="mb-1 block font-semibold">Hubungan</label>
+                        <select v-model="form.ibu_hubungan" class="field">
+                            <option value="Ibu Kandung">Ibu Kandung</option>
+                            <option value="Ibu Tiri">Ibu Tiri</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="mb-1 block font-semibold">Nama Ibu</label>
                         <input
                             v-model="form.ibu_nama"
                             type="text"
-                            class="field"
+                            class="field uppercase"
                         />
                     </div>
                     <div>
-                        <label class="mb-1.5 block font-semibold">
+                        <label class="mb-1 block font-semibold">
                             Status Ibu
                         </label>
                         <select v-model="form.ibu_status" class="field">
@@ -974,9 +1469,7 @@ onUnmounted(() => {
                         </select>
                     </div>
                     <div>
-                        <label class="mb-1.5 block font-semibold">
-                            NIK Ibu
-                        </label>
+                        <label class="mb-1 block font-semibold">NIK Ibu</label>
                         <input
                             v-model="form.ibu_nik"
                             type="text"
@@ -984,71 +1477,101 @@ onUnmounted(() => {
                             class="field font-mono"
                         />
                     </div>
-
                     <div>
-                        <label class="mb-1.5 block font-semibold">
-                            Tempat, Tgl Lahir Ibu
+                        <label class="mb-1 block font-semibold">
+                            Tempat Lahir Ibu
                         </label>
                         <input
-                            v-model="form.ibu_ttl"
+                            v-model="form.ibu_tempat_lahir"
                             type="text"
                             class="field"
                         />
                     </div>
                     <div>
-                        <label class="mb-1.5 block font-semibold">
+                        <label class="mb-1 block font-semibold">
+                            Tanggal Lahir Ibu
+                        </label>
+                        <input
+                            v-model="form.ibu_tgl_lahir"
+                            type="date"
+                            class="field"
+                        />
+                    </div>
+                    <div>
+                        <label class="mb-1 block font-semibold">
                             Pendidikan Ibu
                         </label>
-                        <input
+                        <SelectOrCustom
                             v-model="form.ibu_pendidikan"
-                            type="text"
-                            class="field"
+                            :options="pendidikanOptions"
                         />
                     </div>
                     <div>
-                        <label class="mb-1.5 block font-semibold">
-                            Pekerjaan &amp; Penghasilan Ibu
+                        <label class="mb-1 block font-semibold">
+                            Pekerjaan Ibu
                         </label>
-                        <div class="grid grid-cols-2 gap-2">
-                            <input
-                                v-model="form.ibu_pekerjaan"
-                                type="text"
-                                placeholder="Pekerjaan"
-                                class="field"
-                            />
-                            <input
-                                v-model="form.ibu_penghasilan"
-                                type="text"
-                                placeholder="Penghasilan"
-                                class="field"
-                            />
-                        </div>
+                        <SelectOrCustom
+                            v-model="form.ibu_pekerjaan"
+                            :options="pekerjaanOptions"
+                        />
                     </div>
-
                     <div>
-                        <label class="mb-1.5 block font-semibold">
-                            No. HP / WhatsApp Orang Tua
+                        <label class="mb-1 block font-semibold">
+                            Penghasilan Ibu
+                        </label>
+                        <SelectOrCustom
+                            v-model="form.ibu_penghasilan"
+                            :options="penghasilanOptions"
+                        />
+                    </div>
+                    <div>
+                        <label class="mb-1 block font-semibold">
+                            No. WA / HP Ibu
                         </label>
                         <input
-                            v-model="form.ortu_hp"
+                            v-model="form.ibu_hp"
                             type="text"
                             class="field font-mono"
                         />
                     </div>
                     <div>
-                        <label class="mb-1.5 block font-semibold">
-                            Nama Wali (Opsional)
+                        <label class="mb-1 block font-semibold">
+                            No. HP / WhatsApp Utama Orang Tua
+                        </label>
+                        <input
+                            v-model="form.ortu_hp"
+                            type="text"
+                            placeholder="Otomatis dari WA Ayah/Ibu jika kosong"
+                            class="field font-mono"
+                        />
+                    </div>
+                </div>
+
+                <!-- C. Data Wali -->
+                <div
+                    class="grid grid-cols-1 gap-3 rounded-xl border border-border/60 p-4 md:grid-cols-3"
+                    :class="{
+                        'border-2 border-emerald-500/40':
+                            form.tempat_tinggal === 'Bersama Wali',
+                    }"
+                >
+                    <p
+                        class="font-bold text-emerald-700 md:col-span-3 dark:text-emerald-400"
+                    >
+                        C. Data Wali (Opsional / Jika Tinggal Bersama Wali)
+                    </p>
+                    <div>
+                        <label class="mb-1 block font-semibold">
+                            Nama Wali
                         </label>
                         <input
                             v-model="form.wali_nama"
                             type="text"
-                            class="field"
+                            class="field uppercase"
                         />
                     </div>
                     <div>
-                        <label class="mb-1.5 block font-semibold">
-                            NIK Wali
-                        </label>
+                        <label class="mb-1 block font-semibold">NIK Wali</label>
                         <input
                             v-model="form.wali_nik"
                             type="text"
@@ -1056,45 +1579,73 @@ onUnmounted(() => {
                             class="field font-mono"
                         />
                     </div>
-
                     <div>
-                        <label class="mb-1.5 block font-semibold">
+                        <label class="mb-1 block font-semibold">
+                            Hubungan dengan Siswa
+                        </label>
+                        <input
+                            v-model="form.wali_hubungan"
+                            type="text"
+                            placeholder="Contoh: Paman / Kakek"
+                            class="field"
+                        />
+                    </div>
+                    <div>
+                        <label class="mb-1 block font-semibold">
+                            Tempat Lahir Wali
+                        </label>
+                        <input
+                            v-model="form.wali_tempat_lahir"
+                            type="text"
+                            class="field"
+                        />
+                    </div>
+                    <div>
+                        <label class="mb-1 block font-semibold">
+                            Tanggal Lahir Wali
+                        </label>
+                        <input
+                            v-model="form.wali_tgl_lahir"
+                            type="date"
+                            class="field"
+                        />
+                    </div>
+                    <div>
+                        <label class="mb-1 block font-semibold">
+                            Pendidikan Wali
+                        </label>
+                        <SelectOrCustom
+                            v-model="form.wali_pendidikan"
+                            :options="pendidikanOptions"
+                        />
+                    </div>
+                    <div>
+                        <label class="mb-1 block font-semibold">
                             Pekerjaan Wali
                         </label>
-                        <input
+                        <SelectOrCustom
                             v-model="form.wali_pekerjaan"
-                            type="text"
-                            class="field"
+                            :options="pekerjaanOptions"
                         />
                     </div>
                     <div>
-                        <label class="mb-1.5 block font-semibold">
+                        <label class="mb-1 block font-semibold">
                             Penghasilan Wali
                         </label>
-                        <input
+                        <SelectOrCustom
                             v-model="form.wali_penghasilan"
-                            type="text"
-                            class="field"
+                            :options="penghasilanOptions"
                         />
                     </div>
                     <div>
-                        <label class="mb-1.5 block font-semibold">
-                            Hubungan &amp; No. HP Wali
+                        <label class="mb-1 block font-semibold">
+                            No. WA / HP Wali
                         </label>
-                        <div class="grid grid-cols-2 gap-2">
-                            <input
-                                v-model="form.wali_hubungan"
-                                type="text"
-                                placeholder="Hubungan"
-                                class="field"
-                            />
-                            <input
-                                v-model="form.wali_hp"
-                                type="text"
-                                placeholder="No. HP"
-                                class="field font-mono"
-                            />
-                        </div>
+                        <input
+                            v-model="form.wali_hp"
+                            type="text"
+                            class="field font-mono"
+                        />
                     </div>
                 </div>
             </div>
@@ -1106,9 +1657,13 @@ onUnmounted(() => {
                 >
                     5. Program Bantuan Sosial (PIP / PKH / KKS) &amp; Kesehatan
                 </h3>
-                <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+
+                <!-- PIP -->
+                <div
+                    class="grid grid-cols-1 gap-3 rounded-xl border border-border/60 p-4 md:grid-cols-3"
+                >
                     <div>
-                        <label class="mb-1.5 block font-semibold">
+                        <label class="mb-1 block font-semibold">
                             Status Penerima PIP
                         </label>
                         <select v-model="form.status_pip" class="field">
@@ -1117,97 +1672,190 @@ onUnmounted(() => {
                         </select>
                     </div>
                     <div>
-                        <label class="mb-1.5 block font-semibold">
-                            Nomor KIP
-                        </label>
+                        <label class="mb-1 block font-semibold">No. KIP</label>
                         <input
                             v-model="form.no_kip"
                             type="text"
-                            class="field font-mono"
+                            :disabled="form.status_pip !== 'Ya'"
+                            class="field font-mono disabled:opacity-45"
                         />
                     </div>
                     <div>
-                        <label class="mb-1.5 block font-semibold">
-                            No. Rekening PIP &amp; Atas Nama
-                        </label>
-                        <div class="grid grid-cols-2 gap-2">
-                            <input
-                                v-model="form.rek_pip"
-                                type="text"
-                                placeholder="No. Rek"
-                                class="field font-mono"
-                            />
-                            <input
-                                v-model="form.nama_rek_pip"
-                                type="text"
-                                placeholder="Atas Nama"
-                                class="field"
-                            />
-                        </div>
+                        <label class="mb-1 block font-semibold">Bank PIP</label>
+                        <SelectOrCustom
+                            v-model="form.bank_pip"
+                            :options="bankOptions"
+                            :disabled="form.status_pip !== 'Ya'"
+                        />
                     </div>
+                    <div>
+                        <label class="mb-1 block font-semibold">
+                            No. Rekening PIP
+                        </label>
+                        <input
+                            v-model="form.rek_pip"
+                            type="text"
+                            :disabled="form.status_pip !== 'Ya'"
+                            class="field font-mono disabled:opacity-45"
+                        />
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="mb-1 block font-semibold">
+                            Atas Nama Rekening PIP
+                        </label>
+                        <input
+                            v-model="form.nama_rek_pip"
+                            type="text"
+                            :disabled="form.status_pip !== 'Ya'"
+                            class="field uppercase disabled:opacity-45"
+                        />
+                    </div>
+                </div>
 
+                <!-- PKH -->
+                <div
+                    class="grid grid-cols-1 gap-3 rounded-xl border border-border/60 p-4 md:grid-cols-3"
+                >
                     <div>
-                        <label class="mb-1.5 block font-semibold">
-                            Status PKH &amp; Nomor PKH
+                        <label class="mb-1 block font-semibold">
+                            Status Penerima PKH
                         </label>
-                        <div class="grid grid-cols-2 gap-2">
-                            <select v-model="form.status_pkh" class="field">
-                                <option value="Tidak">Tidak</option>
-                                <option value="Ya">Ya</option>
-                            </select>
-                            <input
-                                v-model="form.no_pkh"
-                                type="text"
-                                placeholder="No. PKH"
-                                class="field font-mono"
-                            />
-                        </div>
+                        <select v-model="form.status_pkh" class="field">
+                            <option value="Tidak">Tidak</option>
+                            <option value="Ya">Ya</option>
+                        </select>
                     </div>
                     <div>
-                        <label class="mb-1.5 block font-semibold">
-                            Status KKS &amp; Nomor KKS
-                        </label>
-                        <div class="grid grid-cols-2 gap-2">
-                            <select v-model="form.status_kks" class="field">
-                                <option value="Tidak">Tidak</option>
-                                <option value="Ya">Ya</option>
-                            </select>
-                            <input
-                                v-model="form.no_kks"
-                                type="text"
-                                placeholder="No. KKS"
-                                class="field font-mono"
-                            />
-                        </div>
+                        <label class="mb-1 block font-semibold">No. PKH</label>
+                        <input
+                            v-model="form.no_pkh"
+                            type="text"
+                            :disabled="form.status_pkh !== 'Ya'"
+                            class="field font-mono disabled:opacity-45"
+                        />
                     </div>
                     <div>
-                        <label class="mb-1.5 block font-semibold">
-                            Tinggi (cm) / Berat (kg) / Lingkar Kepala
+                        <label class="mb-1 block font-semibold">Bank PKH</label>
+                        <SelectOrCustom
+                            v-model="form.bank_pkh"
+                            :options="bankOptions"
+                            :disabled="form.status_pkh !== 'Ya'"
+                        />
+                    </div>
+                    <div>
+                        <label class="mb-1 block font-semibold">
+                            No. Rekening PKH
                         </label>
-                        <div class="grid grid-cols-3 gap-2">
+                        <input
+                            v-model="form.rek_pkh"
+                            type="text"
+                            :disabled="form.status_pkh !== 'Ya'"
+                            class="field font-mono disabled:opacity-45"
+                        />
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="mb-1 block font-semibold">
+                            Atas Nama Rekening PKH
+                        </label>
+                        <input
+                            v-model="form.nama_rek_pkh"
+                            type="text"
+                            :disabled="form.status_pkh !== 'Ya'"
+                            class="field uppercase disabled:opacity-45"
+                        />
+                    </div>
+                </div>
+
+                <!-- KKS -->
+                <div
+                    class="grid grid-cols-1 gap-3 rounded-xl border border-border/60 p-4 md:grid-cols-3"
+                >
+                    <div>
+                        <label class="mb-1 block font-semibold">
+                            Status Penerima KKS
+                        </label>
+                        <select v-model="form.status_kks" class="field">
+                            <option value="Tidak">Tidak</option>
+                            <option value="Ya">Ya</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="mb-1 block font-semibold">No. KKS</label>
+                        <input
+                            v-model="form.no_kks"
+                            type="text"
+                            :disabled="form.status_kks !== 'Ya'"
+                            class="field font-mono disabled:opacity-45"
+                        />
+                    </div>
+                    <div>
+                        <label class="mb-1 block font-semibold">Bank KKS</label>
+                        <SelectOrCustom
+                            v-model="form.bank_kks"
+                            :options="bankOptions"
+                            :disabled="form.status_kks !== 'Ya'"
+                        />
+                    </div>
+                    <div>
+                        <label class="mb-1 block font-semibold">
+                            No. Rekening KKS
+                        </label>
+                        <input
+                            v-model="form.rek_kks"
+                            type="text"
+                            :disabled="form.status_kks !== 'Ya'"
+                            class="field font-mono disabled:opacity-45"
+                        />
+                    </div>
+                    <div class="md:col-span-2">
+                        <label class="mb-1 block font-semibold">
+                            Atas Nama Rekening KKS
+                        </label>
+                        <input
+                            v-model="form.nama_rek_kks"
+                            type="text"
+                            :disabled="form.status_kks !== 'Ya'"
+                            class="field uppercase disabled:opacity-45"
+                        />
+                    </div>
+                </div>
+
+                <!-- Kesehatan & Disabilitas -->
+                <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+                    <div class="grid grid-cols-3 gap-2">
+                        <div>
+                            <label class="mb-1 block font-semibold">
+                                TB (cm)
+                            </label>
                             <input
                                 v-model="form.tb"
                                 type="number"
-                                placeholder="TB"
                                 class="field"
                             />
+                        </div>
+                        <div>
+                            <label class="mb-1 block font-semibold">
+                                BB (kg)
+                            </label>
                             <input
                                 v-model="form.bb"
                                 type="number"
-                                placeholder="BB"
                                 class="field"
                             />
+                        </div>
+                        <div>
+                            <label class="mb-1 block font-semibold">
+                                LK (cm)
+                            </label>
                             <input
                                 v-model="form.lingkar_kepala"
                                 type="number"
-                                placeholder="LK"
                                 class="field"
                             />
                         </div>
                     </div>
-
                     <div>
-                        <label class="mb-1.5 block font-semibold">
+                        <label class="mb-1 block font-semibold">
                             Golongan Darah
                         </label>
                         <select v-model="form.gol_darah" class="field">
@@ -1219,19 +1867,39 @@ onUnmounted(() => {
                         </select>
                     </div>
                     <div>
-                        <label class="mb-1.5 block font-semibold">
+                        <label class="mb-1 block font-semibold">
                             Kebutuhan Khusus / Disabilitas
                         </label>
-                        <input
-                            v-model="form.disabilitas"
-                            type="text"
-                            class="field"
-                        />
+                        <select v-model="form.status_disabilitas" class="field">
+                            <option value="Tidak">Tidak</option>
+                            <option value="Ya">Ya</option>
+                        </select>
                     </div>
+                    <template v-if="form.status_disabilitas === 'Ya'">
+                        <div>
+                            <label class="mb-1 block font-semibold">
+                                Jenis Disabilitas
+                            </label>
+                            <SelectOrCustom
+                                v-model="form.disabilitas"
+                                :options="disabilitasOptions"
+                            />
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="mb-1 block font-semibold">
+                                Keterangan Disabilitas
+                            </label>
+                            <input
+                                v-model="form.disabilitas_keterangan"
+                                type="text"
+                                class="field"
+                            />
+                        </div>
+                    </template>
                 </div>
             </div>
 
-            <!-- STEP 6: RIWAYAT KELUAR & IJAZAH MI -->
+            <!-- STEP 6: RIWAYAT KELUAR & IJAZAH MI (KHUSUS EMIS) -->
             <div v-show="currentStep === 6" class="space-y-4">
                 <h3
                     class="border-b border-border/60 pb-2 text-sm font-bold text-emerald-700 dark:text-emerald-400"
@@ -1343,5 +2011,31 @@ onUnmounted(() => {
                 </div>
             </div>
         </form>
+
+        <Dialog v-model:open="previewModal.open">
+            <DialogContent class="max-w-3xl">
+                <DialogHeader>
+                    <DialogTitle class="flex items-center gap-2 text-sm">
+                        <FileText class="size-4 text-emerald-600" />
+                        {{ previewModal.title }}
+                    </DialogTitle>
+                </DialogHeader>
+                <div
+                    class="max-h-[75vh] overflow-auto rounded-lg bg-muted/40 p-2"
+                >
+                    <iframe
+                        v-if="previewModal.isPdf && previewModal.url"
+                        :src="previewModal.url"
+                        class="h-[65vh] w-full rounded border"
+                    />
+                    <img
+                        v-else-if="previewModal.url"
+                        :src="previewModal.url"
+                        :alt="previewModal.title"
+                        class="mx-auto max-h-[68vh] rounded object-contain"
+                    />
+                </div>
+            </DialogContent>
+        </Dialog>
     </div>
 </template>

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pmb;
 use App\Http\Controllers\Controller;
 use App\Models\PmbBanner;
 use App\Models\PmbSetting;
+use App\Services\ActivityNotificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -61,6 +62,13 @@ class FrontendSettingController extends Controller
 
         $setting->update($payload);
 
+        app(ActivityNotificationService::class)->notifySuperadmins(
+            'system_update',
+            'Pengaturan Tampilan Depan PMB Diperbarui',
+            "Tahun Pelajaran {$setting->tahun_pelajaran} · Status PMB: " . ($setting->is_open ? 'Dibuka' : 'Ditutup'),
+            '/pmb/admin/tampilan-depan',
+        );
+
         return back()->with('success', 'Pengaturan tampilan depan PMB berhasil disimpan.');
     }
 
@@ -77,7 +85,7 @@ class FrontendSettingController extends Controller
 
         $path = $request->file('gambar')->store('pmb/banners', 'public');
 
-        PmbBanner::create([
+        $banner = PmbBanner::create([
             'judul' => trim($data['judul']),
             'subjudul' => filled($data['subjudul'] ?? null) ? trim((string) $data['subjudul']) : null,
             'gambar' => $path,
@@ -85,6 +93,13 @@ class FrontendSettingController extends Controller
             'urutan' => (int) ($data['urutan'] ?? (PmbBanner::max('urutan') + 1)),
             'is_active' => $request->boolean('is_active', true),
         ]);
+
+        app(ActivityNotificationService::class)->notifySuperadmins(
+            'system_update',
+            'Banner Tampilan Depan Ditambahkan',
+            "Banner baru: {$banner->judul}",
+            '/pmb/admin/tampilan-depan',
+        );
 
         return back()->with('success', 'Banner slide berhasil ditambahkan.');
     }

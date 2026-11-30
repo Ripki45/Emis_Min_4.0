@@ -1,14 +1,22 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import OfficialKopSurat from "@/components/emis/OfficialKopSurat.vue";
 import { formatTanggalIndonesia } from "@/lib/print";
 import type { MadrasahProfileData } from "@/types/emis";
 import type { PmbRegistrationItem } from "@/types/pmb";
 
-defineProps<{
+const props = defineProps<{
     registration: PmbRegistrationItem;
     profile: MadrasahProfileData;
     passwordHint?: string | null;
 }>();
+
+const isDaftarUlang = computed(
+    () =>
+        props.registration.sudah_daftar_ulang ||
+        props.registration.status_pendaftaran === "Daftar Ulang" ||
+        props.registration.status_pendaftaran === "Sudah Masuk EMIS",
+);
 
 const tanggalCetak = formatTanggalIndonesia();
 </script>
@@ -159,7 +167,15 @@ const tanggalCetak = formatTanggalIndonesia();
                     }}
                 </strong>
             </div>
-            <p class="mt-1 text-[10px] text-slate-600">
+            <div
+                v-if="isDaftarUlang"
+                class="mt-2 rounded border border-emerald-600 bg-emerald-50 px-2.5 py-2 text-[10px] font-bold text-emerald-900"
+            >
+                Daftar Ulang telah berhasil dilakukan. Mohon tunggu pengumuman
+                selanjutnya dari {{ profile.nama_madrasah }} untuk jadwal masuk
+                sekolah, pembagian kelas, dan informasi lainnya.
+            </div>
+            <p v-else class="mt-1 text-[10px] text-slate-600">
                 Bawa kartu ini beserta fotokopi KK, Akta Kelahiran, Ijazah/SKL
                 RA/TK, dan Pas Foto 3x4 saat jadwal Daftar Ulang di
                 {{ profile.nama_madrasah }}.
