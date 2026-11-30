@@ -12,11 +12,6 @@ use Inertia\Response;
 
 class PublicPortalController extends Controller
 {
-    public function welcome(Request $request): Response
-    {
-        return Inertia::render('Welcome', $this->buildLookupPayload($request));
-    }
-
     public function index(Request $request): Response
     {
         return Inertia::render('emis/Portal/CekNisn', $this->buildLookupPayload($request));
@@ -27,7 +22,7 @@ class PublicPortalController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function buildLookupPayload(Request $request): array
+    public function buildLookupPayload(Request $request): array
     {
         $rawNisn = trim((string) $request->query('nisn', ''));
         $nisn = preg_replace('/\D/', '', $rawNisn) ?? '';

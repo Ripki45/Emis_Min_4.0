@@ -93,6 +93,11 @@ export const navGroups: NavGroup[] = [
                 href: "/pmb/admin/akun",
                 icon: ShieldCheck,
             },
+            {
+                title: "Tampilan Depan PMB",
+                href: "/pmb/admin/tampilan-depan",
+                icon: Layers,
+            },
         ],
     },
     {

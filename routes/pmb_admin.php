@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Pmb\AccountManagementController;
 use App\Http\Controllers\Pmb\MasterSchoolController;
+use App\Http\Controllers\Pmb\FrontendSettingController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'verified', 'role:superadmin'])
@@ -25,4 +26,11 @@ Route::middleware(['auth', 'verified', 'role:superadmin'])
         Route::put('/akun/{user}', [AccountManagementController::class, 'update'])->name('akun.update');
         Route::delete('/akun/{user}', [AccountManagementController::class, 'destroy'])->name('akun.destroy');
         Route::post('/akun/bulk-action', [AccountManagementController::class, 'bulkAction'])->name('akun.bulk-action');
+
+        // Tahap PMB-2: CMS Tampilan Depan & Banner Slide
+        Route::get('/tampilan-depan', [FrontendSettingController::class, 'index'])->name('tampilan-depan.index');
+        Route::post('/tampilan-depan/settings', [FrontendSettingController::class, 'updateSettings'])->name('tampilan-depan.settings');
+        Route::post('/tampilan-depan/banners', [FrontendSettingController::class, 'storeBanner'])->name('tampilan-depan.banners.store');
+        Route::post('/tampilan-depan/banners/{banner}', [FrontendSettingController::class, 'updateBanner'])->name('tampilan-depan.banners.update');
+        Route::delete('/tampilan-depan/banners/{banner}', [FrontendSettingController::class, 'destroyBanner'])->name('tampilan-depan.banners.destroy');
     });

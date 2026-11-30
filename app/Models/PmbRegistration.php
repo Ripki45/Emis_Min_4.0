@@ -20,12 +20,25 @@ class PmbRegistration extends Model
 
     protected $guarded = ['id'];
 
-    protected $appends = ['foto_url'];
+    protected $appends = [
+        'foto_url',
+        'file_kk_url',
+        'file_akta_url',
+        'file_ijazah_ra_url',
+        'file_kip_url',
+        'file_pkh_url',
+        'file_kks_url',
+        'emis_completion_percent',
+        'emis_missing_fields',
+    ];
 
     protected function casts(): array
     {
         return [
             'tgl_lahir' => 'date:Y-m-d',
+            'ayah_tgl_lahir' => 'date:Y-m-d',
+            'ibu_tgl_lahir' => 'date:Y-m-d',
+            'wali_tgl_lahir' => 'date:Y-m-d',
             'tgl_daftar_ulang' => 'datetime',
             'synced_to_emis_at' => 'datetime',
             'sudah_daftar_ulang' => 'boolean',
@@ -41,6 +54,72 @@ class PmbRegistration extends Model
     public function getFotoUrlAttribute(): ?string
     {
         return $this->foto ? Storage::url($this->foto) : null;
+    }
+
+    public function getFileKkUrlAttribute(): ?string
+    {
+        return $this->file_kk ? Storage::url($this->file_kk) : null;
+    }
+
+    public function getFileAktaUrlAttribute(): ?string
+    {
+        return $this->file_akta ? Storage::url($this->file_akta) : null;
+    }
+
+    public function getFileIjazahRaUrlAttribute(): ?string
+    {
+        return $this->file_ijazah_ra ? Storage::url($this->file_ijazah_ra) : null;
+    }
+
+    public function getFileKipUrlAttribute(): ?string
+    {
+        return $this->file_kip ? Storage::url($this->file_kip) : null;
+    }
+
+    public function getFilePkhUrlAttribute(): ?string
+    {
+        return $this->file_pkh ? Storage::url($this->file_pkh) : null;
+    }
+
+    public function getFileKksUrlAttribute(): ?string
+    {
+        return $this->file_kks ? Storage::url($this->file_kks) : null;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function getEmisMissingFieldsAttribute(): array
+    {
+        $missing = [];
+        $checks = [
+            'Pas Foto 3x4' => $this->foto,
+            'No. Kartu Keluarga (16 digit)' => strlen((string) $this->no_kk) === 16 ? $this->no_kk : null,
+            'Tempat & Tanggal Lahir' => ($this->tempat_lahir && $this->tgl_lahir) ? 'ok' : null,
+            'Alamat Identitas Lengkap' => ($this->provinsi && $this->kabupaten && ($this->desa || $this->alamat_jalan)) ? 'ok' : null,
+            'Asal Sekolah (RA/TK/PAUD)' => $this->asal_sekolah,
+            'Jenis & Alamat Tempat Tinggal' => $this->tempat_tinggal,
+            'Data Ayah (Nama & NIK)' => ($this->ayah_nama && (strlen((string) $this->ayah_nik) === 16 || $this->ayah_status !== 'Hidup')) ? 'ok' : null,
+            'Data Ibu (Nama & NIK)' => ($this->ibu_nama && (strlen((string) $this->ibu_nik) === 16 || $this->ibu_status !== 'Hidup')) ? 'ok' : null,
+            'No. WhatsApp Orang Tua' => $this->ortu_hp ?: ($this->ayah_hp ?: $this->ibu_hp),
+            'Tinggi & Berat Badan' => ($this->tb && $this->bb) ? 'ok' : null,
+        ];
+
+        foreach ($checks as $label => $val) {
+            if (blank($val)) {
+                $missing[] = $label;
+            }
+        }
+
+        return $missing;
+    }
+
+    public function getEmisCompletionPercentAttribute(): int
+    {
+        $totalChecks = 10;
+        $filled = $totalChecks - count($this->emis_missing_fields);
+
+        return (int) round(($filled / $totalChecks) * 100);
     }
 
     public function masterSchool(): BelongsTo
@@ -73,12 +152,13 @@ class PmbRegistration extends Model
         return $this->belongsTo(Student::class, 'student_id');
     }
 
-    /**
-     * Generator Nomor Pendaftaran otomatis: PMB26-0001
-     */
     public static function generateRegistrationNumber(?string $tahunPelajaran = null): string
     {
-        $yearPrefix = substr(preg_replace('/\D/', '', (string) ($tahunPelajaran ?? now()->format('Y'))) ?: now()->format('Y'), 2, 2);
+        $yearPrefix = substr(
+            preg_replace('/\D/', '', (string) ($tahunPelajaran ?? now()->format('Y'))) ?: now()->format('Y'),
+            2,
+            2
+        );
         $prefix = "PMB{$yearPrefix}-";
 
         $lastNumber = self::query()
@@ -92,7 +172,7 @@ class PmbRegistration extends Model
     }
 
     /**
-     * Opsi A: Password default Orang Tua = NISN (jika 10 digit) atau Tanggal Lahir (DDMMYYYY).
+     * Opsi A: Password default Orang Tua = NISN (10 digit) atau Tanggal Lahir (DDMMYYYY).
      *
      * @return array{password: string, source: string, label: string}
      */
@@ -103,7 +183,7 @@ class PmbRegistration extends Model
             return [
                 'password' => $cleanNisn,
                 'source' => 'nisn',
-                'label' => 'NISN 10 Digit',
+                'label' => 'NISN (10 Digit)',
             ];
         }
 
